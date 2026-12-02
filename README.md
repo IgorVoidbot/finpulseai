@@ -62,6 +62,7 @@ Todas as rotas, exceto cadastro, login e health, exigem `Authorization: Bearer <
 | GET/POST | `/api/v1/bills` · PUT/DELETE `/api/v1/bills/{id}` | Contas fixas: `{name, amount, dueDay, paymentMethod: ACCOUNT/CREDIT_CARD, matchKeyword?, active?}` |
 | GET | `/api/v1/cashflow/safe-balance` | **Saldo Livre Real** com o detalhamento: saldo, faturas, contas fixas, gastos essenciais projetados, margem e avisos |
 | GET | `/api/v1/plan/today?monthlyContribution=` | Plano do dia: Saldo Livre, plano de aporte (regras R0–R5), simulação de 1, 3 e 5 anos, indicadores de mercado e aviso educacional |
+| GET | `/api/v1/plan/simulation?monthlyContribution=` | Só a simulação (leve, para o slider): indicadores em cache + simulador, sem consultar cotações |
 | POST | `/api/v1/contributions` | "Já investi": `{contributionDate?, fromAccountId?, items:[{ticker, amount}` (renda fixa) ou `{ticker, quantity, unitPrice}` (renda variável)`]}`. Debita a conta corrente e atualiza a reserva e a carteira |
 
 Exemplo rápido:

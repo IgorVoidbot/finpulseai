@@ -1,6 +1,7 @@
 package com.finpulse.plan;
 
 import com.finpulse.config.CurrentUserId;
+import com.finpulse.engine.projection.ProjectionModel.ProjectionResult;
 import com.finpulse.plan.PlanDtos.PlanResponse;
 import com.finpulse.shared.error.BusinessRuleException;
 import java.math.BigDecimal;
@@ -30,10 +31,26 @@ public class PlanController {
     @GetMapping("/today")
     public PlanResponse today(@CurrentUserId UUID userId,
             @RequestParam(required = false) BigDecimal monthlyContribution) {
-        if (monthlyContribution != null && (monthlyContribution.signum() < 0
-                || monthlyContribution.compareTo(MAX_MONTHLY) > 0 || monthlyContribution.scale() > 2)) {
-            throw new BusinessRuleException("Aporte mensal deve estar entre R$ 0,00 e R$ 1.000.000,00, com até 2 casas.");
+        if (monthlyContribution != null) {
+            validateMonthly(monthlyContribution);
         }
         return planService.today(userId, monthlyContribution);
+    }
+
+    /**
+     * Recalcula só a simulação para um aporte mensal customizado (slider). Leve: usa indicadores em cache e não
+     * consulta cotações nem recalcula o Saldo Livre.
+     */
+    @GetMapping("/simulation")
+    public ProjectionResult simulation(@CurrentUserId UUID userId, @RequestParam BigDecimal monthlyContribution) {
+        validateMonthly(monthlyContribution);
+        return planService.simulate(monthlyContribution);
+    }
+
+    private static void validateMonthly(BigDecimal monthlyContribution) {
+        if (monthlyContribution.signum() < 0 || monthlyContribution.compareTo(MAX_MONTHLY) > 0
+                || monthlyContribution.stripTrailingZeros().scale() > 2) {
+            throw new BusinessRuleException("Aporte mensal deve estar entre R$ 0,00 e R$ 1.000.000,00, com até 2 casas.");
+        }
     }
 }

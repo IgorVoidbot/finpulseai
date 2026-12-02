@@ -36,6 +36,8 @@ import com.finpulse.shared.money.Money;
 import com.finpulse.user.FinancialProfile;
 import com.finpulse.user.FinancialProfileRepository;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -62,12 +64,14 @@ public class PlanService {
     private final QuoteService quotes;
     private final IndicatorService indicators;
     private final PlanProperties props;
+    private final Clock clock;
     private final RiskFirstAllocator allocator = new RiskFirstAllocator();
     private final CompoundSimulator simulator = new CompoundSimulator();
 
     public PlanService(CashflowService cashflow, FinancialProfileRepository profiles, AccountRepository accounts,
             RecurringBillRepository bills, AssetRepository assets, PortfolioPositionRepository positions,
-            QuoteService quotes, IndicatorService indicators, PlanProperties props) {
+            QuoteService quotes, IndicatorService indicators, PlanProperties props, Clock clock) {
+        this.clock = clock;
         this.cashflow = cashflow;
         this.profiles = profiles;
         this.accounts = accounts;
@@ -152,6 +156,18 @@ public class PlanService {
                         balance.warnings()),
                 toView(plan, byTicker, prices, essentialMonthly), monthly, projection,
                 new MarketInfo(ind, stale, unavailable, marketWarning), PlanDtos.DISCLAIMER);
+    }
+
+    /**
+     * Simulação leve para o slider (S4-05): só indicadores (cache de 24h) + simulador. Não consulta cotações
+     * (Brapi), não recalcula o Saldo Livre nem o plano.
+     */
+    public ProjectionResult simulate(BigDecimal monthlyContribution) {
+        Indicators ind = indicators.current();
+        return simulator.simulate(new ProjectionInput(LocalDate.now(clock), Money.normalize(monthlyContribution),
+                props.horizonsMonths(), ind.cdi().value(), BigDecimal.ONE, ind.selic().value(), BigDecimal.ZERO,
+                props.inflationExpectation(), new EquityScenarios(props.equityRealRates().get(0),
+                props.equityRealRates().get(1), props.equityRealRates().get(2))));
     }
 
     /**

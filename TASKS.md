@@ -67,6 +67,7 @@ Checklist executável. Regras:
 - [ ] Reconhecer como duplicada a mesma transação importada por CSV e por OFX.
 - [ ] Endpoint de leitura da carteira (`GET /portfolio`) com posições a valor de mercado (hoje só via plano).
 - [ ] Marcação a mercado da renda fixa (hoje vale o custo).
+- [ ] OFX gerado no mesmo dia, mas antes do Pix de um aporte confirmado, substitui o saldo pelo valor pré-aporte (o importador **substitui** o saldo pelo LEDGERBAL, nunca soma transações, então não há dupla dedução). Estratégia proposta: guardar `balance_source`/`balance_as_of` com hora e só aceitar LEDGERBAL com `DTASOF` (data e hora) posterior ao último ajuste manual ou de aporte.
 - [ ] Expectativa de IPCA via Focus/BCB em vez do valor fixo configurável (4%).
 - [ ] Modo Simulação (carteira virtual sem dinheiro real): flag `simulated` em posições e aportes para iniciantes testarem o plano sugerido acompanhando cotações reais da B3/BCB antes de abrir conta em corretora.
 - [ ] Simulador de queda e diversificação em reais: botão "E se o mercado cair?" (exibindo a oscilação em R$, não só em %) e comparativo visual entre concentrar em 1 ação isolada vs. seguir a cesta diversificada.

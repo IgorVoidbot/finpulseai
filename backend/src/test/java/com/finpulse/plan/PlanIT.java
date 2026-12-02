@@ -99,4 +99,24 @@ class PlanIT extends AbstractIntegrationTest {
         mvc.perform(get("/api/v1/plan/today").header(HttpHeaders.AUTHORIZATION, registerUser()))
                 .andExpect(status().isUnprocessableContent());
     }
+
+    @Test
+    void lightweightSimulationDoesNotHitQuotesOrCashflow() throws Exception {
+        String bearer = registerUser(); // nem perfil precisa: só indicadores + simulador
+        org.mockito.Mockito.clearInvocations(brapiClient);
+        String body = mvc.perform(get("/api/v1/plan/simulation?monthlyContribution=300")
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        assertThat(dec(body, "$.horizons[0].invested")).isEqualByComparingTo("3600.00");
+        assertThat((Integer) JsonPath.read(body, "$.horizons.length()")).isEqualTo(3);
+        assertThat((String) JsonPath.read(body, "$.horizons[2].equityBeforeTax.pessimistic.nominal")).isNotBlank();
+        org.mockito.Mockito.verifyNoInteractions(brapiClient);
+
+        mvc.perform(get("/api/v1/plan/simulation").header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/plan/simulation?monthlyContribution=-5").header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isUnprocessableContent());
+        mvc.perform(get("/api/v1/plan/simulation?monthlyContribution=300")).andExpect(status().isUnauthorized());
+    }
 }
