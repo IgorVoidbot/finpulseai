@@ -72,15 +72,17 @@ Entrada: `SafeToInvest`, perfil (gasto essencial mensal, meta de reserva), saldo
 | **R0 Valor mínimo** | `SafeToInvest < valorMinimoAporte` (padrão R$ 10) | Nenhum plano. Mensagem educativa ("guardar para o próximo"). |
 | **R1 Trava de reserva** | `reserva < metaReserva`, onde `metaReserva = gastoEssencialMensal × mesesReserva` (padrão 3 meses, configurável de 3 a 12) | 100% em **renda fixa de liquidez diária** (classe `RESERVE_LIQUID`). O aporte não ultrapassa o que falta para a meta. Se houver excedente, ele segue para R2. |
 | **R2 Diversificação de carteira** | Reserva completa | Distribui o valor por **classe** conforme a alocação-alvo do perfil (padrão: 60% renda fixa, 25% ações/ETF amplo, 15% FII). Dentro de renda variável, escolhe os setores **mais abaixo do alvo** na carteira consolidada. |
-| **R3 Teto setorial** | Sempre, na carteira consolidada | Nenhum setor pode ultrapassar **25% da parcela de renda variável** da carteira **após** o aporte. O teto vale para a carteira, não para cada aporte isolado. |
+| **R3 Teto setorial** | Sempre, na carteira consolidada | Regra de **convergência**: (a) nunca compra setor que já esteja no teto (padrão 25% da renda variável); (b) prioriza o setor de menor participação; (c) quando houver ao menos ⌈1/teto⌉ setores após a compra (teto matematicamente atingível), reduz a quantidade para o setor não passar do teto. Carteira jovem (< 4 setores) não consegue cumprir 25%, então converge comprando sempre o setor menos representado. |
 | **R4 Cabe no bolso** | Ativo de renda variável com cota (mercado fracionário) | A quantidade é **inteira**: `floor(valorAlocado / precoUnitario)`. Se não comprar nem 1 unidade, o valor volta para renda fixa de liquidez com a etiqueta `ACCUMULATING_FOR=<ticker>`. |
 | **R5 Simplicidade** | Sempre | No máximo 3 ativos distintos por aporte. O resto vai para renda fixa de liquidez. |
 
-Invariantes do alocador (cobrir com testes de propriedade):
-- `soma(alocado) + sobraEmLiquidez == SafeToInvest` (conservação exata, em centavos).
-- Nenhuma alocação em renda variável enquanto R1 estiver ativa.
-- Nenhum setor acima do teto após o aporte.
-- Nenhum ticker fora do `asset_catalog` ativo.
+Invariantes do alocador (cobertas por teste de propriedade com 3.000 cenários aleatórios):
+- `soma(itens) + sobra == SafeToInvest`, exatamente em centavos. **Regra de resíduo:** o rateio por classe é truncado para centavos (`ROUND_DOWN`); renda variável custa exatamente `quantidade × preço`; todo resíduo (centavos do truncamento e troco das cotas) vai para a sobra em liquidez diária.
+- Se `reserva + aporte ≤ meta`, nada além da reserva é comprado.
+- Teto setorial conforme R3 (a), (b) e (c).
+- Quantidades inteiras ≥ 1; nenhum ticker fora do `asset_catalog`; no máximo N ativos por aporte.
+- R2 rebalanceia **só com aportes**: cada classe recebe proporcionalmente ao seu déficit em relação ao alvo da carteira após o aporte.
+- A escolha dentro da classe é por setor menos representado → prioridade curada → ticker. **Nunca pelo preço.**
 
 ### 4.3 Simulador Honesto de Microaportes
 
@@ -274,4 +276,7 @@ Prefixo `/api/v1`. Erros no formato RFC 9457 (`application/problem+json`).
 | 2026-12-02 | Pagamento de fatura: usa os lançamentos do cartão; só usa a conta corrente se o cartão não tiver nenhum e houver um único cartão | Evita contar o mesmo pagamento duas vezes. |
 | 2026-12-02 | Média diária arredondada para centavos antes de multiplicar por D | Qualquer pessoa consegue refazer a conta exibida (auditabilidade). |
 | 2026-12-02 | Calendário só com feriados bancários nacionais (inclui 20/11 desde 2024) | Feriados estaduais e municipais ficam para a v2 (exigem a UF do usuário). |
+| 2026-12-02 | Teto setorial como regra de convergência (R3 a/b/c) | "≤ 25% após o aporte" é impossível com < 4 setores: a primeira compra de RV é sempre 100% de um setor. |
+| 2026-12-02 | Resíduo de centavos e troco das cotas vão para a sobra em liquidez | A conservação fecha por construção, sem arredondamento posterior. |
+| 2026-12-02 | Gasto essencial mensal da meta de reserva = Σ médias diárias essenciais × 30 + contas fixas ativas | A reserva precisa cobrir também aluguel, luz etc., não só o consumo variável. |
 | 2026-12-02 | Reconciliação de conta fixa: valor ±5%, palavra-chave como palavra inteira, janela de 20 dias antes do vencimento | Equilibra falsos positivos e negativos sem exigir vínculo manual. |
