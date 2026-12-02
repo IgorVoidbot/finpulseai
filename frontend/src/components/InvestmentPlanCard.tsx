@@ -7,6 +7,7 @@ import type { ContributionItemRequest, PlanItem, PlanResponse } from '../api/typ
 import { formatBRL, signOf } from '../lib/format';
 import { ASSET_CLASS_LABELS, RULE_LABELS } from '../lib/labels';
 import { MarketStatus } from './MarketStatus';
+import { PlanExplanation } from './PlanExplanation';
 import { Alert } from './ui/Alert';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
@@ -49,7 +50,8 @@ export function InvestmentPlanCard({ data }: { data: PlanResponse }) {
   return (
     <Card title={<span className="flex items-center gap-2"><PiggyBank className="size-5 text-brand-700" aria-hidden /> Seu plano de hoje</span>}>
       {plan.rules.includes('R0_BELOW_MINIMUM') ? (
-        <p className="text-sm text-slate-700">
+        // Com explicação, o bloco "Por que este plano?" já diz isso (evita a frase repetida).
+        !data.explanation && <p className="text-sm text-slate-700">
           Hoje o Saldo Livre ({formatBRL(plan.amount)}) está abaixo do mínimo para aportar. Tudo bem: deixe na conta e
           veja de novo depois do próximo salário.
         </p>
@@ -108,6 +110,8 @@ export function InvestmentPlanCard({ data }: { data: PlanResponse }) {
           )}
         </>
       )}
+
+      <PlanExplanation explanation={data.explanation} />
 
       <div className="mt-4"><MarketStatus market={data.market} /></div>
 

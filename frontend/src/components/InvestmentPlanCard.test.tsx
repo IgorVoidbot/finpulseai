@@ -25,6 +25,36 @@ describe('InvestmentPlanCard', () => {
     expect(screen.getByTestId('disclaimer')).toHaveTextContent('Não é recomendação de investimento');
   });
 
+  it('renderiza os 3 blocos da explicação na ordem, com o primeiro aberto', () => {
+    stubApi({});
+    renderWithProviders(<InvestmentPlanCard data={plan()} />);
+    const section = screen.getByRole('region', { name: 'Entenda o plano' });
+    const summaries = within(section).getAllByText(/\?$|Riscos e liquidez/, { selector: 'summary' });
+    expect(summaries.map((s) => s.textContent)).toEqual([
+      'Por que este plano?', 'O que cada item faz na prática?', 'Riscos e liquidez',
+    ]);
+    expect(screen.getByTestId('explanation-WHY')).toHaveAttribute('open');
+    expect(screen.getByTestId('explanation-ITEMS')).not.toHaveAttribute('open');
+    expect(screen.getByTestId('explanation-RISKS')).not.toHaveAttribute('open');
+    expect(screen.getByTestId('explanation-WHY')).toHaveTextContent('completa a sua reserva de emergência');
+    expect(screen.getByTestId('explanation-WHY')).toHaveTextContent('no máximo 3 ativos');
+    expect(screen.getByTestId('explanation-RISKS')).toHaveTextContent('pode valer menos do que você investiu');
+  });
+
+  it('abre um bloco fechado ao clicar no título', async () => {
+    stubApi({});
+    renderWithProviders(<InvestmentPlanCard data={plan()} />);
+    await userEvent.click(screen.getByText('Riscos e liquidez', { selector: 'summary' }));
+    expect(screen.getByTestId('explanation-RISKS')).toHaveAttribute('open');
+  });
+
+  it('não renderiza a seção quando não há explicação', () => {
+    stubApi({});
+    renderWithProviders(<InvestmentPlanCard data={plan({ explanation: null })} />);
+    expect(screen.queryByRole('region', { name: 'Entenda o plano' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('disclaimer')).toBeInTheDocument();
+  });
+
   it('sinaliza degradação quando o BCB está fora (sem indicadores)', () => {
     stubApi({});
     renderWithProviders(<InvestmentPlanCard data={plan({ projection: null, market: { indicators: null,
@@ -38,8 +68,17 @@ describe('InvestmentPlanCard', () => {
     const base = plan();
     renderWithProviders(<InvestmentPlanCard data={plan({ plan: { ...base.plan, amount: '5.00', rules: ['R0_BELOW_MINIMUM'],
       items: [], leftover: '5.00', accumulatingFor: [] } })} />);
-    expect(screen.getByText(/abaixo do mínimo para aportar/)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Entenda o plano' })).toBeInTheDocument();
+    expect(screen.queryByText(/abaixo do mínimo para aportar/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /já investi/i })).not.toBeInTheDocument();
+  });
+
+  it('R0 sem explicação: o card mostra a frase própria', () => {
+    stubApi({});
+    const base = plan();
+    renderWithProviders(<InvestmentPlanCard data={plan({ explanation: null, plan: { ...base.plan, amount: '5.00',
+      rules: ['R0_BELOW_MINIMUM'], items: [], leftover: '5.00', accumulatingFor: [] } })} />);
+    expect(screen.getByText(/abaixo do mínimo para aportar/)).toBeInTheDocument();
   });
 
   it('confirma o aporte com cotas para renda variável e valor para renda fixa', async () => {

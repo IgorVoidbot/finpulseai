@@ -126,6 +126,12 @@ export interface ProjectionResult {
   horizons: Horizon[];
 }
 
+export type ExplanationBlockKind = 'WHY' | 'ITEMS' | 'RISKS';
+
+export interface ExplanationBlock { kind: ExplanationBlockKind; title: string; paragraphs: string[] }
+
+export interface Explanation { blocks: ExplanationBlock[]; source: 'TEMPLATE' | 'LLM' }
+
 export interface PlanResponse {
   today: string;
   safeBalance: { safeToInvest: DecimalString; nextPayday: string; daysRemaining: number; warnings: Warning[] };
@@ -133,6 +139,7 @@ export interface PlanResponse {
   simulatedMonthlyContribution: DecimalString;
   projection: ProjectionResult | null;
   market: MarketInfo;
+  explanation: Explanation | null;
   disclaimer: string;
 }
 

@@ -61,6 +61,17 @@ class PlanIT extends AbstractIntegrationTest {
         assertThat((Integer) JsonPath.read(body, "$.projection.horizons.length()")).isEqualTo(3);
         assertThat((String) JsonPath.read(body, "$.market.indicators.selic.value")).isEqualTo("0.15000000");
         assertThat((String) JsonPath.read(body, "$.disclaimer")).contains("Não é recomendação de investimento");
+
+        // S5-01: explicação por templates em 3 blocos, preenchida com os valores do plano.
+        assertThat((String) JsonPath.read(body, "$.explanation.source")).isEqualTo("TEMPLATE");
+        assertThat((List<String>) JsonPath.read(body, "$.explanation.blocks[*].kind"))
+                .containsExactly("WHY", "ITEMS", "RISKS");
+        assertThat((String) JsonPath.read(body, "$.explanation.blocks[0].title")).isEqualTo("Por que este plano?");
+        assertThat((String) JsonPath.read(body, "$.explanation.blocks[0].paragraphs[0]"))
+                .contains("reserva de emergência ainda não está completa").contains("R$ 2.700,00")
+                .contains("R$ 900,00 por mês");
+        assertThat((String) JsonPath.read(body, "$.explanation.blocks[1].paragraphs[0]"))
+                .contains("TESOURO-SELIC, exemplo");
     }
 
     @Test
@@ -77,6 +88,11 @@ class PlanIT extends AbstractIntegrationTest {
         assertThat(sum).isEqualByComparingTo(dec(body, "$.plan.amount"));
         assertThat(dec(body, "$.plan.amount")).isEqualByComparingTo(dec(body, "$.safeBalance.safeToInvest"));
         assertThat((List<String>) JsonPath.read(body, "$.market.unavailableQuotes")).isEmpty();
+
+        String why = String.join(" ", (List<String>) JsonPath.read(body, "$.explanation.blocks[0].paragraphs"));
+        assertThat(why).contains("Com a reserva completa").contains("60% em renda fixa");
+        String risks = String.join(" ", (List<String>) JsonPath.read(body, "$.explanation.blocks[2].paragraphs"));
+        assertThat(risks).doesNotContain("Enquanto a reserva não estiver completa");
     }
 
     @Test

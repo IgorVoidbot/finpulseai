@@ -1,0 +1,14 @@
+## Por que este plano?
+- Com a reserva completa, o valor é dividido entre classes de ativos para aproximar a sua carteira da alocação-alvo: 60% em renda fixa, 25% em ações e ETFs e 15% em fundos imobiliários. A classe que está mais longe do alvo recebe a maior parte.
+
+## O que cada item faz na prática?
+- R$ 1.200,00 em Tesouro IPCA+ (TESOURO-IPCA, exemplo): renda fixa para o longo prazo. A regra de rendimento (por exemplo, inflação mais uma taxa) é conhecida desde o início e vale para quem fica com o título até o vencimento.
+- 3 cotas de ETF Ibovespa (BOVA11, exemplo) a R$ 130,00 cada, total de R$ 390,00: renda variável. Você passa a ser sócio de empresas; o preço sobe e desce todos os dias, e não há promessa de retorno.
+- 1 cota de FII de galpões logísticos (HGLG11, exemplo) a R$ 160,00 cada, total de R$ 160,00: fundo imobiliário. Pode distribuir rendimentos periódicos, que variam de mês a mês, e a cota oscila na bolsa como uma ação.
+- R$ 250,00 ficam em liquidez diária (TESOURO-SELIC, exemplo), como sobra deste aporte.
+
+## Riscos e liquidez
+- A renda fixa de liquidez diária pode ser resgatada em qualquer dia útil, sem multa. Em troca, rende menos do que aplicações de prazo mais longo.
+- Se for resgatada antes do vencimento, a renda fixa de longo prazo pode valer mais ou menos do que o combinado, porque o preço do título acompanha os juros do mercado. Use para objetivos de vários anos.
+- Ações, ETFs e fundos imobiliários oscilam: em alguns meses a carteira pode valer menos do que você investiu. Pense nesse dinheiro para prazos de 5 anos ou mais e evite resgatar na queda.
+

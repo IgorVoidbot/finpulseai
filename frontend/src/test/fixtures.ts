@@ -71,6 +71,21 @@ export function plan(overrides: Partial<PlanResponse> = {}): PlanResponse {
       },
       staleQuotes: ['ITUB4'], unavailableQuotes: [], warning: null,
     },
+    explanation: {
+      source: 'TEMPLATE',
+      blocks: [
+        { kind: 'WHY', title: 'Por que este plano?', paragraphs: [
+          'Este aporte completa a sua reserva de emergência, cuja meta é de R$ 2.700,00 (3 meses de gastos essenciais).',
+          'Para manter o plano simples, cada aporte usa no máximo 3 ativos.',
+        ] },
+        { kind: 'ITEMS', title: 'O que cada item faz na prática?', paragraphs: [
+          'R$ 100,00 em Tesouro Selic (TESOURO-SELIC, exemplo): renda fixa com liquidez diária.',
+        ] },
+        { kind: 'RISKS', title: 'Riscos e liquidez', paragraphs: [
+          'Ações, ETFs e fundos imobiliários oscilam: em alguns meses a carteira pode valer menos do que você investiu.',
+        ] },
+      ],
+    },
     disclaimer: 'Conteúdo educacional. Não é recomendação de investimento.',
     ...overrides,
   };

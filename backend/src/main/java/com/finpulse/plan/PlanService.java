@@ -17,6 +17,8 @@ import com.finpulse.engine.projection.CompoundSimulator;
 import com.finpulse.engine.projection.ProjectionModel.EquityScenarios;
 import com.finpulse.engine.projection.ProjectionModel.ProjectionInput;
 import com.finpulse.engine.projection.ProjectionModel.ProjectionResult;
+import com.finpulse.explain.ExplainablePlan;
+import com.finpulse.explain.ExplanationService;
 import com.finpulse.market.IndicatorService;
 import com.finpulse.market.IndicatorService.Indicators;
 import com.finpulse.market.MarketDataUnavailableException;
@@ -64,14 +66,17 @@ public class PlanService {
     private final QuoteService quotes;
     private final IndicatorService indicators;
     private final PlanProperties props;
+    private final ExplanationService explanations;
     private final Clock clock;
     private final RiskFirstAllocator allocator = new RiskFirstAllocator();
     private final CompoundSimulator simulator = new CompoundSimulator();
 
     public PlanService(CashflowService cashflow, FinancialProfileRepository profiles, AccountRepository accounts,
             RecurringBillRepository bills, AssetRepository assets, PortfolioPositionRepository positions,
-            QuoteService quotes, IndicatorService indicators, PlanProperties props, Clock clock) {
+            QuoteService quotes, IndicatorService indicators, PlanProperties props, ExplanationService explanations,
+            Clock clock) {
         this.clock = clock;
+        this.explanations = explanations;
         this.cashflow = cashflow;
         this.profiles = profiles;
         this.accounts = accounts;
@@ -151,11 +156,14 @@ public class PlanService {
             marketWarning = "Alguns ativos estão sem cotação e ficaram fora do plano: " + String.join(", ", unavailable);
         }
 
+        PlanView view = toView(plan, byTicker, prices, essentialMonthly);
+        ExplainablePlan explainable = toExplainable(view, balance, profile);
+
         return new PlanResponse(balance.today(),
                 new SafeBalanceSummary(balance.safeToInvest(), balance.nextPayday(), balance.daysRemaining(),
                         balance.warnings()),
-                toView(plan, byTicker, prices, essentialMonthly), monthly, projection,
-                new MarketInfo(ind, stale, unavailable, marketWarning), PlanDtos.DISCLAIMER);
+                view, monthly, projection, new MarketInfo(ind, stale, unavailable, marketWarning),
+                explanations.explain(userId, explainable), PlanDtos.DISCLAIMER);
     }
 
     /**
@@ -184,6 +192,18 @@ public class PlanService {
             return Money.normalize(profile.getNetSalary());
         }
         return total;
+    }
+
+    /** Snapshot anônimo para a explicação: só dados do plano e do catálogo, avisos apenas pelo código. */
+    private ExplainablePlan toExplainable(PlanView v, SafeBalanceBreakdown balance, FinancialProfile profile) {
+        List<ExplainablePlan.Item> items = v.items().stream().map(i -> new ExplainablePlan.Item(i.ticker(), i.name(),
+                i.assetClass(), i.amount(), i.quantity(), i.unitPrice(), i.priceStale())).toList();
+        return new ExplainablePlan(v.amount(), profile.getMinContribution(), v.rules(), items, v.leftover(),
+                v.leftoverTicker(), v.accumulatingFor(), v.reserveTarget(), v.reserveBalance(), v.reserveGapAfter(),
+                v.essentialMonthly(), profile.getReserveMonths(), profile.getTargetFixedIncome(),
+                profile.getTargetEquity(), profile.getTargetReits(), props.sectorCap(),
+                props.maxAssetsPerContribution(),
+                balance.warnings().stream().map(SafeBalanceBreakdown.Warning::code).toList());
     }
 
     private static PlanView toView(RecommendationPlan p, Map<String, Asset> byTicker, Map<String, Quote> prices,

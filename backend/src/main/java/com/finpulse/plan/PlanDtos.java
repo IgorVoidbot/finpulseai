@@ -3,6 +3,7 @@ package com.finpulse.plan;
 import com.finpulse.engine.allocation.AllocationModel.Rule;
 import com.finpulse.engine.cashflow.SafeBalanceBreakdown;
 import com.finpulse.engine.projection.ProjectionModel.ProjectionResult;
+import com.finpulse.explain.Explanation;
 import com.finpulse.market.IndicatorService.Indicators;
 import com.finpulse.portfolio.AssetClass;
 import java.math.BigDecimal;
@@ -37,6 +38,6 @@ public final class PlanDtos {
 
     public record PlanResponse(LocalDate today, SafeBalanceSummary safeBalance, PlanView plan,
             BigDecimal simulatedMonthlyContribution, ProjectionResult projection, MarketInfo market,
-            String disclaimer) {
+            Explanation explanation, String disclaimer) {
     }
 }

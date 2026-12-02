@@ -5,11 +5,18 @@
 ## Estado atual
 
 - **Fase:** MVP
-- **Sprint atual:** Sprint 4 concluída → próxima: Sprint 5
-- **Última tarefa concluída:** S4-06 (importação, lançamento rápido e transações)
-- **Próxima tarefa imediata:** Sprint 5: S5-01 TemplateExplainer (ai-explainer-engineer)
-- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 205 de unidade + 46 de integração (backend) · 59 testes (frontend) (2026-12-02)
+- **Sprint atual:** Sprint 5 (S5-01 concluída)
+- **Última tarefa concluída:** S5-01 (TemplateExplainer, 3 blocos, integrado ao `GET /plan/today` e ao `InvestmentPlanCard`)
+- **Próxima tarefa imediata:** S5-02 `LlmExplainer` + `OutputGuardrail` (ai-explainer-engineer), direcionamentos abaixo
+- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 256 de unidade + 46 de integração (backend) · 63 testes (frontend), lint e build OK (2026-12-02)
 - **Repositório:** `origin` = https://github.com/IgorVoidbot/finpulseai (branch `main`), um commit por tarefa.
+
+### Notas da Sprint 5
+- **S5-01:** pacote `explain/`. `ExplainablePlan` é o snapshot **anônimo** do plano: valores, regras, itens do catálogo curado e **só os códigos** dos avisos (as mensagens citam nomes de contas/cartões). Não leva userId. É a entrada única da explicação e será o payload do LLM e a chave do cache na S5-02. `TemplateExplainer` (Java puro) escolhe os textos de `resources/explain/templates_pt_BR.properties` (UTF-8, placeholders `{nome}`; chave ausente ou placeholder sem valor lança exceção) e devolve `Explanation{blocks:[WHY, ITEMS, RISKS], source:TEMPLATE}`. `TextFormat` formata `R$ 1.234,56` e percentuais (1 casa, HALF_EVEN, só exibição) sobre a string decimal. `ExplanationService` é o ponto de extensão da S5-02 e recebe o userId só para a cota. O aviso educacional **não** está na explicação: fica fixo em `PlanResponse.disclaimer`, então nenhuma reescrita consegue removê-lo.
+- **Testes:** snapshots em `src/test/resources/explain/snapshots/` (regravar com `./mvnw test -Dsnapshots.update=true` e revisar o diff). `TemplateExplainerAllocatorTest` monta os planos com o `RiskFirstAllocator` **real**: R1 completa exatamente, R1 com sobra abaixo do mínimo, R1+R2, R3 por redução de quantidade, R3+R4 com setor no teto, classe sem cotação e R5. Há também testes de cobertura (toda regra, aviso e classe tem template), de ausência de frases proibidas nos templates e de "todo ticker aparece como exemplo".
+- **Revisão (reviewer) aplicada:** R4 com `accumulatingFor` vazio significa que a classe não tinha cotação (texto próprio). R4 junto com R3 usa um texto neutro, porque o ativo citado pode ter sido pulado pelo teto. O texto do R3 virou "evitou ou reduziu" e fala do teto **da renda variável**. R0 com Saldo Livre zero tem texto próprio. Item de renda variável sem cota lança exceção em vez de exibir um texto falso. O texto do FII não sugere renda garantida. O card não repete a frase do R0 quando há explicação.
+- **Frontend:** `PlanExplanation` mostra os 3 blocos como `<details>` (o primeiro aberto) na seção "Entenda o plano" do `InvestmentPlanCard`. `explanation: null` esconde a seção.
+- **Para a S5-02 (atenção):** os templates têm números próprios ("5 anos", "30 dias", "1 cota"). O guardrail precisa aceitar os números do plano **e** os números dos textos dos templates enviados, senão toda reescrita cai no fallback. Os percentuais aparecem com até 1 casa (`TextFormat.percent`).
 
 ### Notas da Sprint 4
 - **S4-06:** `/transacoes` com lista paginada (`keepPreviousData`), filtro por categoria e correção de categoria inline (select por linha; a opção "aplicar a todas do mesmo estabelecimento" envia `learnRule` e o feedback mostra a regra criada e quantas transações mudaram). Modais acessíveis (`Modal`: foco inicial, Esc, folha inferior no celular): **lançamento rápido** (gasto/entrada, valor canônico via `parseMoneyInput`, data de hoje no fuso de Brasília via `todayInBrazil`) e **importação CSV/OFX** (resumo importadas/duplicadas/sem categoria/saldo atualizado; erro do backend com a linha). Toda escrita chama `invalidateFinancialData` (transações, contas, Saldo Livre, plano).\n- **Teste real de ponta a ponta (sem mocks):** `spring-boot:test-run` na porta 8081 (a 8080 tem um contêiner Docker do usuário, que não foi tocado) + Vite com `VITE_BACKEND_URL`. BCB real OK: Selic 13,75%, CDI 13,65%, IPCA 12m 4,63%. **Bug achado e corrigido:** sem token a Brapi recusa o lote inteiro (401 MISSING_TOKEN); agora o lote é refeito ticker a ticker e o motivo vai para o log. Com dados reais a conservação fechou exata (7.870,00). **Sem `BRAPI_TOKEN` só PETR4/MGLU3/VALE3/ITUB4 têm cotação.**
@@ -56,3 +63,4 @@
 | 2026-12-02 | Claude Code (Opus 5.5) | Revisão pós-S2: aviso OPEN_INVOICE, corrida no cache, bordas extras | `./mvnw verify` verde (186 testes) |
 | 2026-12-02 | Claude Code (Opus 5.5) | S3-01 a S3-06 | `./mvnw verify` verde (246 testes) |
 | 2026-12-02 | Claude Code (Opus 5.5) | Checagens pré-S4, S4-01 a S4-06, teste real ponta a ponta, correção na Brapi | backend 205 + 46 · frontend 59 |
+| 2026-12-02 | Claude Code (Opus 5.5) | S5-01 TemplateExplainer + revisão | backend 256 + 46 · frontend 63 |
