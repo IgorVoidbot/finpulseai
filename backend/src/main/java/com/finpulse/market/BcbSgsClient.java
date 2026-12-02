@@ -1,5 +1,6 @@
 package com.finpulse.market;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -24,6 +25,7 @@ public class BcbSgsClient {
     public record Point(LocalDate date, BigDecimal value) {
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     private record RawPoint(String data, String valor) {
     }
 

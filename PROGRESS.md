@@ -6,12 +6,13 @@
 
 - **Fase:** MVP
 - **Sprint atual:** Sprint 3 (em andamento)
-- **Última tarefa concluída:** S3-01 (cliente BCB SGS + IndicatorService)
-- **Próxima tarefa imediata:** S3-02 cliente Brapi (backend-engineer)
-- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 165 de unidade + 35 de integração (2026-12-02)
+- **Última tarefa concluída:** S3-02 (cliente Brapi + QuoteService)
+- **Próxima tarefa imediata:** S3-04 RiskFirstAllocator (finance-engine-specialist)
+- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 173 de unidade + 35 de integração (2026-12-02)
 - **Repositório:** `origin` = https://github.com/IgorVoidbot/finpulseai (branch `main`), um commit por tarefa.
 
 ### Notas da Sprint 3
+- **S3-02:** `BrapiClient` faz consulta em lote (`BRAPI_BATCH_SIZE`, padrão 10; o plano gratuito pode exigir 1), envia `BRAPI_TOKEN` no header `Authorization: Bearer` (nunca na URL) e remove o sufixo F (PETR4F → PETR4). Tickers validados como `[A-Z0-9]{4,12}`; a vírgula do lote vai literal (o teste pegou o `%2C` da variável de template). Retry exponencial (300 ms, 600 ms) em 5xx, 429 e falha de rede; 4xx definitivo não repete. `QuoteService`: cache de 15 min por ticker, preço normalizado HALF_EVEN para centavos, fallback para o snapshot com `stale=true`, e ticker sem dado algum fica de fora (o alocador ignora). **Só passe ativos cotados (ETF, STOCK, FII)**: tickers como TESOURO-SELIC são rejeitados.
 - **S3-01:** `BcbSgsClient` sempre envia `dataInicial`/`dataFinal` (Selic e CDI: últimos 15 dias; IPCA: desde o 1º dia de 15 meses atrás). Unidades em `IndicatorMath`: Selic 432 % a.a. → fração; CDI 12 % a.d. → (1+d)^252 − 1; IPCA 433 % a.m. → produto dos 12 últimos meses − 1. `IndicatorService`: cache de 24h só quando tudo veio da fonte. Se a fonte falha, usa o snapshot com `stale=true`. **Sem fonte e sem snapshot → 503; nunca inventa taxa.** Testes HTTP com `MockRestServiceServer`.
 - **S3-03:** V2 cria `asset_catalog` (18 ativos curados; `priority` define a escolha, nunca o preço), `portfolio_positions` (renda fixa sem quantidade, valor = custo), `contributions`/`contribution_items` e `market_snapshots` (PK kind+code, taxas em FRAÇÃO). O perfil ganhou a alocação-alvo (60/25/15 por padrão, as três frações precisam somar 1). Tickers sem sufixo F.
 
