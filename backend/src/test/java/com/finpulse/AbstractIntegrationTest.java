@@ -35,7 +35,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  * O contexto (e o container) é compartilhado entre as classes. Cada teste cria seus próprios usuários
  * com e-mail único, então os testes não dependem de ordem nem de limpeza.
  */
-@SpringBootTest
+// Propriedades inline vencem variáveis de ambiente e o .env: nenhum IT chama o LLM de verdade.
+@SpringBootTest(properties = {"finpulse.explain.llm.enabled=false", "finpulse.explain.llm.api-key="})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Import(TestcontainersConfiguration.class)

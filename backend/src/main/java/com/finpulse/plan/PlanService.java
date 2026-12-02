@@ -48,7 +48,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Orquestra o plano diário: Saldo Livre → mercado → alocador → simulador (PRD §9.1). */
 @Service
@@ -67,6 +68,7 @@ public class PlanService {
     private final IndicatorService indicators;
     private final PlanProperties props;
     private final ExplanationService explanations;
+    private final TransactionTemplate readOnlyTx;
     private final Clock clock;
     private final RiskFirstAllocator allocator = new RiskFirstAllocator();
     private final CompoundSimulator simulator = new CompoundSimulator();
@@ -74,8 +76,10 @@ public class PlanService {
     public PlanService(CashflowService cashflow, FinancialProfileRepository profiles, AccountRepository accounts,
             RecurringBillRepository bills, AssetRepository assets, PortfolioPositionRepository positions,
             QuoteService quotes, IndicatorService indicators, PlanProperties props, ExplanationService explanations,
-            Clock clock) {
+            PlatformTransactionManager txManager, Clock clock) {
         this.clock = clock;
+        this.readOnlyTx = new TransactionTemplate(txManager);
+        this.readOnlyTx.setReadOnly(true);
         this.explanations = explanations;
         this.cashflow = cashflow;
         this.profiles = profiles;
@@ -88,8 +92,22 @@ public class PlanService {
         this.props = props;
     }
 
-    @Transactional(readOnly = true)
+    /**
+     * Plano de hoje. Leituras e motores rodam numa transação só de leitura. A explicação (que pode chamar o LLM,
+     * até o timeout) roda <b>depois</b>, fora da transação, para não segurar conexão do pool durante a chamada.
+     */
     public PlanResponse today(UUID userId, BigDecimal requestedMonthly) {
+        Computed c = readOnlyTx.execute(status -> compute(userId, requestedMonthly));
+        PlanResponse r = c.response();
+        return new PlanResponse(r.today(), r.safeBalance(), r.plan(), r.simulatedMonthlyContribution(),
+                r.projection(), r.market(), explanations.explain(userId, c.explainable()), r.disclaimer());
+    }
+
+    /** Plano sem a explicação + o snapshot anônimo que a gera. */
+    private record Computed(PlanResponse response, ExplainablePlan explainable) {
+    }
+
+    private Computed compute(UUID userId, BigDecimal requestedMonthly) {
         SafeBalanceBreakdown balance = cashflow.safeBalance(userId);
         FinancialProfile profile = profiles.findById(userId)
                 .orElseThrow(() -> new NotFoundException("Perfil não encontrado."));
@@ -159,11 +177,11 @@ public class PlanService {
         PlanView view = toView(plan, byTicker, prices, essentialMonthly);
         ExplainablePlan explainable = toExplainable(view, balance, profile);
 
-        return new PlanResponse(balance.today(),
+        return new Computed(new PlanResponse(balance.today(),
                 new SafeBalanceSummary(balance.safeToInvest(), balance.nextPayday(), balance.daysRemaining(),
                         balance.warnings()),
                 view, monthly, projection, new MarketInfo(ind, stale, unavailable, marketWarning),
-                explanations.explain(userId, explainable), PlanDtos.DISCLAIMER);
+                null, PlanDtos.DISCLAIMER), explainable);
     }
 
     /**

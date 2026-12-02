@@ -3,3 +3,10 @@ finpulse:
     # Segredo exclusivo de teste (não usar em nenhum outro ambiente)
     secret: test-secret-0123456789-abcdefghij-ABCDEFGHIJ-xyz
     ttl-minutes: 5
+  # Testes 100% offline: a reescrita por LLM fica sempre desligada no perfil de teste, mesmo que o .env local
+  # (importado pelo application.yml) a ligue. Os testes do LLM usam WireMock e montam o serviço à mão.
+  explain:
+    llm:
+      enabled: false
+      api-key: ""
+      base-url: http://127.0.0.1:9

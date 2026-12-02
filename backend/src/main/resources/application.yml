@@ -57,6 +57,26 @@ finpulse:
     # Cenários REAIS anuais de renda variável: pessimista (queda real), base, otimista.
     equity-real-rates: [-0.03, 0.04, 0.08]
     horizons-months: [12, 36, 60]
+  explain:
+    # S5-02: reescrita opcional da explicação por LLM OpenAI-compatible (DeepSeek por padrão).
+    # Desligada por padrão; sem AI_API_KEY fica desligada mesmo com a flag ligada. Qualquer falha → template.
+    llm:
+      enabled: ${APP_AI_EXPLAINER_ENABLED:false}
+      base-url: ${AI_BASE_URL:https://api.deepseek.com}
+      api-key: ${AI_API_KEY:}
+      model: ${AI_MODEL:deepseek-chat}
+      temperature: 0.2
+      max-tokens: 450
+      timeout: 6s
+      daily-quota: ${AI_DAILY_QUOTA:10}
+      cache-ttl: 24h
+      cache-max-size: 10000
+      rejection-cache-ttl: 1h
+      max-paragraphs-per-block: 6
+      max-block-chars: 1000
+      max-total-chars: 2400
+      # Após timeout/erro de rede/HTTP, vai direto ao template por este tempo (não insiste numa API fora do ar).
+      circuit-open-duration: 2m
 
 management:
   endpoints:
@@ -70,3 +90,5 @@ management:
 logging:
   level:
     root: INFO
+    # O Spring AI loga o prompt em DEBUG (tem valores do plano, ainda que anônimos): nunca abaixo de INFO.
+    org.springframework.ai: INFO

@@ -54,7 +54,7 @@ Checklist executável. Regras:
 ## Sprint 5 — Explicação, Empacotamento e Polimento
 
 - [x] **S5-01** `TemplateExplainer`: textos por regra disparada (3 blocos) + testes de *snapshot*.
-- [ ] **S5-02** (Opcional, *feature flag*) `LlmExplainer` via Spring AI + `OutputGuardrail` (tickers, números, frases proibidas) com *fallback* para template.
+- [x] **S5-02** (Opcional, *feature flag*) `LlmExplainer` via Spring AI + `OutputGuardrail` (tickers, números, frases proibidas) com *fallback* para template.
 - [ ] **S5-03** `DELETE /me` (LGPD) + revisão de logs (sem dados pessoais).
 - [ ] **S5-04** `docker-compose.yml` completo (backend + frontend + postgres), Dockerfiles *multi-stage*, `README.md` final.
 
@@ -73,4 +73,7 @@ Checklist executável. Regras:
 - [ ] Modo Simulação (carteira virtual sem dinheiro real): flag `simulated` em posições e aportes para iniciantes testarem o plano sugerido acompanhando cotações reais da B3/BCB antes de abrir conta em corretora.
 - [ ] Simulador de queda e diversificação em reais: botão "E se o mercado cair?" (exibindo a oscilação em R$, não só em %) e comparativo visual entre concentrar em 1 ação isolada vs. seguir a cesta diversificada.
 - [ ] Alocador expor o **motivo** do R4 por ativo (cota maior que o valor × setor no teto × sem cotação). Hoje a explicação usa um texto neutro quando R3 e R4 disparam juntos, porque `accumulatingFor` pode citar um ativo pulado pelo teto.
+- [ ] Explicação por LLM: cota diária e cache estão em memória (zeram no restart e valem por instância). Com mais de uma instância, mover para Redis/banco.
+- [ ] Guardrail: nomes de empresas ("Petrobras") e números por extenso ("sessenta") não são detectáveis por regex. Mitigado pelo system prompt e pela lista de frases. Avaliar uma lista de nomes do catálogo/empresas da B3.
+- [ ] Guardrail: frases negadas ("o retorno não é garantido") são rejeitadas (lado seguro). Se a taxa de `GUARDRAIL_PHRASE` ficar alta, permitir as formas negadas.
 - [ ] Modo Demo / Guest em 1 clique: perfil temporário pré-populado ou diagnóstico rápido de 4 perguntas sem cadastro/CSV para enviar o link no WhatsApp e validar com amigos.

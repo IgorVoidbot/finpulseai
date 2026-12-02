@@ -54,6 +54,10 @@ class TemplateExplainerAllocatorTest {
                 rp.reserveGapAfter(), d("3000.00"), 3, target.fixedIncome(), target.equity(), target.reits(),
                 d("0.25"), maxAssets, List.of());
         Explanation e = explainer.explain(p);
+        // Sem falso positivo: o texto-base de qualquer plano real passa no guardrail (limites de tamanho à parte).
+        var asDraft = new OutputGuardrail.Draft(e.blocks().get(0).paragraphs(), e.blocks().get(1).paragraphs(),
+                e.blocks().get(2).paragraphs());
+        assertThat(new OutputGuardrail(100, 100_000, 100_000).check(p, e, asDraft)).as("template no guardrail").isEmpty();
         String why = String.join(" ", e.blocks().get(0).paragraphs());
         String all = Snapshots.render(e);
         return new Case(rp, why, all);

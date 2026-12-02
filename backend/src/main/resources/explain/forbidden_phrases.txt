@@ -1,0 +1,52 @@
+# Frases proibidas na explicação (PRD §4.4 e §8): promessa de retorno ou recomendação imperativa.
+# Uma por linha. A comparação ignora maiúsculas e acentos e respeita limite de palavra.
+garantido
+garantida
+garantidos
+garantidas
+garantia de retorno
+garantia de rendimento
+garantia de lucro
+sem risco
+sem riscos
+risco zero
+livre de risco
+certeza de
+com certeza
+lucro certo
+retorno certo
+ganho certo
+vai render
+vai valorizar
+vai subir
+nao tem como perder
+impossivel perder
+nunca perde
+recomendo
+recomendamos
+recomendacao de compra
+recomendacao de venda
+compre
+comprem
+venda agora
+venda ja
+venda tudo
+invista agora
+invista ja
+aproveite
+imperdivel
+dinheiro facil
+fique rico
+enriquecer
+dobrar seu dinheiro
+por cento
+pontos percentuais
+dobro
+triplo
+dobrar
+dobra
+triplicar
+multiplicar
+prefira
+opte por
+aposte
