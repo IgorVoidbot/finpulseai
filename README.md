@@ -39,10 +39,21 @@ Sem compose (sobe um Postgres descartável via Testcontainers):
 cd backend && ./mvnw spring-boot:test-run
 ```
 
+### Frontend (React)
+
+```bash
+cd frontend
+npm install
+npm run dev        # http://localhost:5173 (encaminha /api para o backend em :8080)
+```
+
+Com o backend em outra porta ou host: `VITE_BACKEND_URL=http://host:porta npm run dev`.
+
 ## Testes
 
 ```bash
 cd backend && ./mvnw verify     # unidade (*Test) + integração (*IT, com PostgreSQL real)
+cd frontend && npm test && npm run lint && npm run build
 ```
 
 ## API

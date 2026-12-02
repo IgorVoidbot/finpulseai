@@ -46,6 +46,8 @@ docker compose up -d postgres          # banco local
 cd backend && ./mvnw verify            # testes (unidade + integração com Testcontainers)
 cd backend && ./mvnw spring-boot:run   # sobe a API em :8080 (precisa do .env ou das variáveis)
 cd backend && ./mvnw spring-boot:test-run  # sobe a API com Postgres via Testcontainers (sem compose)
+cd frontend && npm run dev            # frontend em :5173 com proxy /api → :8080
+cd frontend && npm test && npm run lint && npm run build   # checagens do frontend (todas obrigatórias)
 ```
 
 ## Convenções de código

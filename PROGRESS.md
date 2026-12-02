@@ -5,11 +5,14 @@
 ## Estado atual
 
 - **Fase:** MVP
-- **Sprint atual:** Sprint 3 concluída → próxima: Sprint 4 (frontend)
-- **Última tarefa concluída:** S3-06 (`GET /plan/today` e `POST /contributions`)
-- **Próxima tarefa imediata:** S4-01, projeto React 19 + TS strict + Vite + Tailwind + TanStack Query + Vitest. Use o agente `frontend-engineer`.
-- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 203 de unidade + 44 de integração (2026-12-02)
+- **Sprint atual:** Sprint 4 (em andamento)
+- **Última tarefa concluída:** S4-01 (fundação do frontend)
+- **Próxima tarefa imediata:** S4-02 onboarding em 3 passos (frontend-engineer)
+- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 203 de unidade + 47 de integração (backend) · 19 testes (frontend) (2026-12-02)
 - **Repositório:** `origin` = https://github.com/IgorVoidbot/finpulseai (branch `main`), um commit por tarefa.
+
+### Notas da Sprint 4
+- **S4-01:** React 19.3, Vite 8, Tailwind 4 (`@tailwindcss/vite`), TanStack Query 5, React Router 8, Vitest 5 + Testing Library, ESLint 10 + typescript-eslint. **TypeScript fixado em ~6.0** (typescript-eslint exige < 6.1; o TS 7 ainda não tem lint) e **jsdom em ^29** (a 30+ exige Node 22.22.2; local é 22.22.1). Proxy do Vite: `/api` → `VITE_BACKEND_URL` (padrão :8080). `api/client.ts` converte ProblemDetail em `ApiError` (mensagem do backend ou fallback em PT por status, `fieldErrors`). 401 em rota autenticada → `clearSession` + logout automático; 401 em login/cadastro (`auth:false`) apenas mostra o erro. Token em memória + sessionStorage, com logout também na expiração. `lib/format.ts`: `Intl.NumberFormat('pt-BR')` recebendo a **string** decimal (decimal exato, sem float); o ESLint proíbe `parseFloat`. Backend: `CorsIT` cobre `CORS_ALLOWED_ORIGINS` (permitida → 200 com header; desconhecida → 403).
 
 ### Notas da Sprint 3
 - **Checagens pré-S4:** (1) o importador **não soma** transações ao saldo: o CSV nunca altera `balance`; o OFX substitui pelo `LEDGERBAL` (absoluto) se o `DTASOF` não for anterior à última atualização. Logo o Pix do aporte no extrato não debita duas vezes. Caso raro no backlog: OFX do mesmo dia gerado antes do Pix desfaz o débito. (2) Criado `GET /api/v1/plan/simulation?monthlyContribution=` para o slider: só indicadores (cache de 24h) + simulador, sem Brapi e sem Saldo Livre (teste verifica `verifyNoInteractions(brapiClient)`).
