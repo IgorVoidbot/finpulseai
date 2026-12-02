@@ -269,3 +269,9 @@ Prefixo `/api/v1`. Erros no formato RFC 9457 (`application/problem+json`).
 | 2026-12-02 | Sem Lombok | Records cobrem o caso, e o processamento de anotações deixa de quebrar a cada JDK novo. |
 | 2026-12-02 | Modo educacional por classe de ativo | Resoluções CVM 19/20 (ver §8). |
 | 2026-12-02 | Dedup por FITID (OFX) ou hash + ordinal (CSV) | Hash de data + valor + descrição descartava compras idênticas legítimas no mesmo dia. |
+| 2026-12-02 | Contas fixas e faturas **vencidas e não pagas** no ciclo atual também entram em C e F (com aviso) | Interpretação conservadora: uma dívida vencida continua sendo compromisso. |
+| 2026-12-02 | Compra feita no dia do fechamento entra na fatura seguinte | Comportamento da maioria dos emissores ("melhor dia de compra"). |
+| 2026-12-02 | Pagamento de fatura: usa os lançamentos do cartão; só usa a conta corrente se o cartão não tiver nenhum e houver um único cartão | Evita contar o mesmo pagamento duas vezes. |
+| 2026-12-02 | Média diária arredondada para centavos antes de multiplicar por D | Qualquer pessoa consegue refazer a conta exibida (auditabilidade). |
+| 2026-12-02 | Calendário só com feriados bancários nacionais (inclui 20/11 desde 2024) | Feriados estaduais e municipais ficam para a v2 (exigem a UF do usuário). |
+| 2026-12-02 | Reconciliação de conta fixa: valor ±5%, palavra-chave como palavra inteira, janela de 20 dias antes do vencimento | Equilibra falsos positivos e negativos sem exigir vínculo manual. |

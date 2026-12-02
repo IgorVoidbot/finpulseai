@@ -22,6 +22,8 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import com.finpulse.shared.event.FinancialDataChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,10 +47,12 @@ public class ImportService {
     private final CategorizationService categorization;
     private final CsvStatementParser csvParser;
     private final OfxStatementParser ofxParser;
+    private final ApplicationEventPublisher events;
 
     public ImportService(AccountService accountService, TransactionRepository transactions,
             ImportBatchRepository batches, CategorizationService categorization,
-            @Value("${finpulse.import.max-rows}") int maxRows) {
+            ApplicationEventPublisher events, @Value("${finpulse.import.max-rows}") int maxRows) {
+        this.events = events;
         this.accountService = accountService;
         this.transactions = transactions;
         this.batches = batches;
@@ -110,6 +114,9 @@ public class ImportService {
                 p.category().source(), source, p.line().externalId(), p.key())).toList());
 
         boolean balanceUpdated = maybeUpdateBalance(account, statement);
+        if (!pending.isEmpty() || balanceUpdated) {
+            events.publishEvent(new FinancialDataChanged(userId));
+        }
         // Log sem dados pessoais: só identificadores e contagens (PRD §7).
         log.info("import batch={} format={} imported={} duplicates={} uncategorized={}",
                 batch.getId(), effectiveFormat, pending.size(), duplicates, uncategorized);

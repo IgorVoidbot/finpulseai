@@ -1,0 +1,128 @@
+package com.finpulse.cashflow;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.finpulse.AbstractIntegrationTest;
+import com.jayway.jsonpath.JsonPath;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+
+/**
+ * O resultado depende da data real (feriados, dias até o salário). Por isso as asserções derivam os valores
+ * esperados de {@code daysRemaining} e {@code nextPayday} devolvidos pela própria API. A matemática exata com
+ * datas fixas está em {@code SafeToInvestEngineTest}.
+ */
+class CashflowIT extends AbstractIntegrationTest {
+
+    private void completeProfile(String bearer) throws Exception {
+        mvc.perform(put("/api/v1/profile").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("{'netSalary':'4500.00','payday':5,'estimateGroceriesMonthly':'900.00',"
+                                + "'estimateMealsMonthly':'0','estimateTransportMonthly':'0',"
+                                + "'estimateHealthMonthly':'0'}")))
+                .andExpect(status().isOk());
+    }
+
+    private String safeBalanceJson(String bearer) throws Exception {
+        return mvc.perform(get("/api/v1/cashflow/safe-balance").header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
+    void requiresCompletedProfile() throws Exception {
+        String bearer = registerUser();
+        mvc.perform(get("/api/v1/cashflow/safe-balance").header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("dia do pagamento")));
+    }
+
+    @Test
+    void computesFromEstimatesAndIgnoresReserveAccount() throws Exception {
+        String bearer = registerUser();
+        completeProfile(bearer);
+        createAccount(bearer, json("{'name':'Corrente','type':'CHECKING','balance':'5000.00'}"));
+        createAccount(bearer, json("{'name':'Reserva','type':'RESERVE','balance':'10000.00'}"));
+
+        String body = safeBalanceJson(bearer);
+        int days = JsonPath.read(body, "$.daysRemaining");
+        assertThat(days).isBetween(1, 31);
+        assertThat(LocalDate.parse(JsonPath.read(body, "$.nextPayday"))).isAfter(LocalDate.parse(JsonPath.read(body, "$.today")));
+
+        // V = 30,00/dia (900/30) × D; B = max(50,00; 10% de V); safe = 5000 − V − B
+        BigDecimal v = new BigDecimal("30.00").multiply(BigDecimal.valueOf(days));
+        BigDecimal b = new BigDecimal("50.00").max(v.multiply(new BigDecimal("0.10")).setScale(2));
+        BigDecimal expectedSafe = new BigDecimal("5000.00").subtract(v).subtract(b);
+
+        assertThat((String) JsonPath.read(body, "$.availableBalance")).isEqualTo("5000.00");
+        assertThat((Integer) JsonPath.read(body, "$.balances.length()")).isEqualTo(1);
+        assertThat(new BigDecimal((String) JsonPath.read(body, "$.essentialTotal"))).isEqualByComparingTo(v);
+        assertThat(new BigDecimal((String) JsonPath.read(body, "$.safetyMargin"))).isEqualByComparingTo(b);
+        assertThat(new BigDecimal((String) JsonPath.read(body, "$.safeToInvest"))).isEqualByComparingTo(expectedSafe);
+        assertThat((String) JsonPath.read(body, "$.essentials[0].category")).isEqualTo("GROCERIES");
+        assertThat((String) JsonPath.read(body, "$.essentials[0].basis")).isEqualTo("ESTIMATE");
+        assertThat((String) JsonPath.read(body, "$.warnings[0].code")).isEqualTo("SHORT_HISTORY");
+    }
+
+    @Test
+    void cacheIsInvalidatedOnWrites() throws Exception {
+        String bearer = registerUser();
+        completeProfile(bearer);
+        String account = createAccount(bearer, json("{'name':'Corrente','type':'CHECKING','balance':'5000.00'}"));
+
+        String first = safeBalanceJson(bearer);
+        assertThat((String) JsonPath.read(first, "$.availableBalance")).isEqualTo("5000.00");
+
+        // Atualizar o saldo invalida o cache.
+        mvc.perform(put("/api/v1/accounts/" + account).header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("{'name':'Corrente','balance':'6000.00'}")))
+                .andExpect(status().isOk());
+        assertThat((String) JsonPath.read(safeBalanceJson(bearer), "$.availableBalance")).isEqualTo("6000.00");
+
+        // Criar conta fixa vencendo no dia do próximo salário invalida o cache e entra em C.
+        LocalDate nextPayday = LocalDate.parse(JsonPath.read(first, "$.nextPayday"));
+        mvc.perform(post("/api/v1/bills").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("{'name':'Internet','amount':'100.00','dueDay':%d,'paymentMethod':'ACCOUNT'}",
+                                nextPayday.getDayOfMonth())))
+                .andExpect(status().isCreated());
+        String afterBill = safeBalanceJson(bearer);
+        assertThat((String) JsonPath.read(afterBill, "$.billsTotal")).isEqualTo("100.00");
+        assertThat((String) JsonPath.read(afterBill, "$.bills[0].name")).isEqualTo("Internet");
+
+        // Lançamento manual também invalida: uma compra de 20 dias atrás cria histórico parcial (14–29 dias),
+        // e a média passa a vir dos gastos reais em vez da estimativa.
+        String twentyDaysAgo = LocalDate.parse(JsonPath.read(first, "$.today")).minusDays(20).toString();
+        mvc.perform(post("/api/v1/transactions").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("{'accountId':'%s','occurredOn':'%s','amount':'10','direction':'EXPENSE',"
+                                + "'description':'PADARIA'}", account, twentyDaysAgo)))
+                .andExpect(status().isCreated());
+        String afterTx = safeBalanceJson(bearer);
+        assertThat((String) JsonPath.read(afterTx, "$.availableBalance")).isEqualTo("6000.00");
+        assertThat((String) JsonPath.read(afterTx, "$.essentials[0].basis")).isEqualTo("PARTIAL_HISTORY");
+        assertThat(afterTx).contains("PARTIAL_HISTORY").doesNotContain("SHORT_HISTORY");
+    }
+
+    @Test
+    void usersOnlySeeTheirOwnData() throws Exception {
+        String alice = registerUser();
+        completeProfile(alice);
+        createAccount(alice, json("{'name':'Corrente','type':'CHECKING','balance':'5000.00'}"));
+        String bob = registerUser();
+        completeProfile(bob);
+
+        String bobBody = safeBalanceJson(bob);
+        assertThat((String) JsonPath.read(bobBody, "$.availableBalance")).isEqualTo("0.00");
+        assertThat(bobBody).contains("NO_CHECKING_ACCOUNT");
+    }
+}

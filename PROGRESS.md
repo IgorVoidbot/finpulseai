@@ -5,35 +5,34 @@
 ## Estado atual
 
 - **Fase:** MVP
-- **Sprint atual:** Sprint 1 concluída → próxima: Sprint 2
-- **Última tarefa concluída:** S1-07 (lançamento manual, listagem e testes ponta a ponta)
-- **Próxima tarefa imediata:** S2-01 `BankingCalendar` (feriados bancários + próximo dia de pagamento). Use o agente `finance-engine-specialist`.
-- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 84 de unidade + 25 de integração (2026-12-02)
-- **Repositório:** `origin` = https://github.com/IgorVoidbot/finpulseai (branch `main`). A Sprint 1 está no commit inicial. Daqui em diante, um commit por tarefa (`S{n}-{nn}: ...`).
+- **Sprint atual:** Sprint 2 concluída → próxima: Sprint 3
+- **Última tarefa concluída:** S2-06 (`GET /api/v1/cashflow/safe-balance` com cache e invalidação)
+- **Próxima tarefa imediata:** S3-01, cliente BCB SGS (Selic 432, CDI 12, IPCA 433) com cache e fallback. Use o agente `backend-engineer`.
+- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 145 de unidade + 32 de integração (2026-12-02)
+- **Repositório:** `origin` = https://github.com/IgorVoidbot/finpulseai (branch `main`), um commit por tarefa.
 
-### Arquivos criados na última sessão
-- Raiz: `PRD.md` (v2), `TASKS.md`, `PROGRESS.md`, `AGENTS.md`, `CLAUDE.md`, `README.md`, `docker-compose.yml`, `.env.example`, `.gitignore`, `agents/*.md`, `.claude/agents` (link → `agents/`)
-- `backend/` (Spring Boot 4.2 / Java 25 gerado pelo Initializr + código da Sprint 1):
-  - `shared/` `Money`, `TextNormalizer`, exceções + `GlobalExceptionHandler` (ProblemDetail)
-  - `config/` `SecurityConfig` (JWT HS256), `JwtProperties`, `JacksonConfig` (BigDecimal → string), `WebConfig` (`@CurrentUserId`)
-  - `user/` cadastro/login/perfil · `account/` contas · `transaction/` transações · `categorization/` regras · `ingestion/` CSV/OFX
-  - `db/migration/V1__init_schema.sql`
-  - testes em `src/test/java/**` (`*Test` e `*IT`) + `fixtures/extrato-latin1.csv`
+### Arquivos criados/modificados na Sprint 2
+- `shared/time/BankingCalendar.java`: feriados nacionais, Páscoa, `effectivePayday`, `nextPayday`, `previousPayday`
+- `engine/cashflow/`: `CashflowModel` (snapshots), `BillReconciler`, `CardInvoiceCalculator`, `SafeToInvestInput`, `SafeBalanceBreakdown`, `SafeToInvestEngine`
+- `bill/`: CRUD de contas fixas (`/api/v1/bills`)
+- `cashflow/`: `CashflowService` (monta o snapshot, cache Caffeine por usuário) e `CashflowController`
+- `shared/event/FinancialDataChanged`: publicado por transações, importação, contas, perfil e contas fixas
+- `config/TimeConfig`: `Clock` (America/Sao_Paulo) e `BankingCalendar` como beans
+- `pom.xml`: + `caffeine`
 
 ### Notas técnicas / decisões
-- **Jackson 3** (Boot 4): pacote `tools.jackson.*`. BigDecimal é serializado como string via `JacksonModule` em `JacksonConfig`. A entrada aceita string ou número.
-- **Datas da API** em ISO (`2026-03-02`). Valores com mais de 2 casas são rejeitados com 400 (`@Digits`).
-- **Dedup**: `OFX:<FITID>` ou `HASH:sha256(data|valor|descrição normalizada|ordinal-no-arquivo)`. Limitação conhecida: a mesma transação vinda de CSV e de OFX não é reconhecida como duplicada.
-- **Sinal**: `amount` negativo = saída. Em conta `CREDIT_CARD`, o CSV inverte o sinal por padrão (`positiveIsExpense`). O OFX segue o sinal do arquivo.
-- **OFX `LEDGERBAL`** atualiza o saldo de contas CHECKING/RESERVE só se `DTASOF` ≥ data da última atualização do saldo.
-- **Categorização**: regras padrão em `resources/categorization/default-rules.txt` (palavra inteira, vence a mais longa). As regras do usuário vencem as padrão. A categoria `MANUAL` nunca é sobrescrita. Aprender uma regra a reaplica às transações existentes, exceto as `MANUAL`.
-- **Recurso de outro usuário → 404** (não 403), coberto por testes em `AccountIT`, `TransactionIT` e `ImportIT`.
-- **`spring.config.import: optional:file:../.env[.properties]`** permite `./mvnw spring-boot:run` ler o `.env` da raiz.
-- O Testcontainers usa `postgres:17-alpine`. Os testes de integração rodam via failsafe (`./mvnw verify`).
-- **Para a S2:** `recurring_bills` já existe no schema (V1), com `payment_method` (ACCOUNT/CREDIT_CARD) e `match_keyword` para a reconciliação. `TransactionCategory.isEssentialByDefault()` marca GROCERIES, MEALS, TRANSPORT e HEALTH.
+- **Fórmula e regras finas:** PRD §4.1 e as novas linhas do §11 (vencidos contam, compra no dia do fechamento vai para a fatura seguinte, fonte única de pagamento, média arredondada antes de × D).
+- **Ciclo:** `cycleStart = previousPayday(hoje)` e `nextPayday` é estritamente depois de hoje (no dia do salário, o próximo é o do mês seguinte).
+- **Cache:** chave = userId, valor = (data, resultado). Expira em 15 min, ou na virada do dia, ou com `FinancialDataChanged` após o commit (`@TransactionalEventListener(fallbackExecution = true)`). **Toda nova escrita que afete o cálculo deve publicar esse evento.**
+- **Janela de transações** carregada para o motor: 150 dias (médias de 30 dias + faturas "absorvedoras" de pagamentos atrasados).
+- **Essenciais:** `TransactionCategory.isEssentialByDefault()` (GROCERIES, MEALS, TRANSPORT, HEALTH). A personalização pelo usuário ainda não existe (fica para o backlog).
+- **API:** `SafeBalanceBreakdown` é devolvido direto (record imutável do motor, sem entidade JPA). Valores monetários saem como string.
+- **Testes de integração dependentes da data real** (`CashflowIT`) derivam o esperado de `daysRemaining`/`nextPayday` da própria resposta. A matemática exata com datas fixas está em `SafeToInvestEngineTest`.
+- **Para a S3:** a reserva de emergência atual = soma das contas `RESERVE` (já modelada). O "gasto essencial mensal" da Regra R1 pode reutilizar as médias do `SafeBalanceBreakdown` (essentialTotal / D × 30) ou as estimativas do perfil.
 
 ## Histórico
 
 | Data | Agente | Tarefas | Resultado |
 | :--- | :--- | :--- | :--- |
 | 2026-12-02 | Claude Code (Opus 5.5) | PRD v2, agentes, S1-01 a S1-07 | `./mvnw verify` verde (109 testes) |
+| 2026-12-02 | Claude Code (Opus 5.5) | S2-01 a S2-06 | `./mvnw verify` verde (177 testes) |

@@ -43,7 +43,7 @@ cd backend && ./mvnw spring-boot:test-run
 cd backend && ./mvnw verify     # unidade (*Test) + integração (*IT, com PostgreSQL real)
 ```
 
-## API (Sprint 1)
+## API
 
 Todas as rotas, exceto cadastro, login e health, exigem `Authorization: Bearer <token>`. Valores monetários trafegam como **string decimal** (`"1234.56"`). Erros seguem a RFC 9457 (`application/problem+json`).
 
@@ -57,6 +57,8 @@ Todas as rotas, exceto cadastro, login e health, exigem `Authorization: Bearer <
 | GET | `/api/v1/transactions` | Filtros `accountId`, `category`, `from`, `to`; paginação `page`, `size` |
 | POST | `/api/v1/transactions` | Lançamento manual: `{accountId, occurredOn, amount, direction: EXPENSE/INCOME, description, category?}` |
 | PATCH | `/api/v1/transactions/{id}/category` | `{category, learnRule, keyword?}` para corrigir a categoria e aprender a regra |
+| GET/POST | `/api/v1/bills` · PUT/DELETE `/api/v1/bills/{id}` | Contas fixas: `{name, amount, dueDay, paymentMethod: ACCOUNT/CREDIT_CARD, matchKeyword?, active?}` |
+| GET | `/api/v1/cashflow/safe-balance` | **Saldo Livre Real** com o detalhamento: saldo, faturas, contas fixas, gastos essenciais projetados, margem e avisos |
 
 Exemplo rápido:
 

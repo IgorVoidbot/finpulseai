@@ -31,7 +31,7 @@ Checklist executável. Regras:
 - [x] **S2-03** Ciclo de fatura do cartão: dado o dia de fechamento e de vencimento, calcular faturas que vencem até o próximo salário e seus valores.
 - [x] **S2-04** `SafeToInvestEngine` puro (PRD §4.1) com snapshots imutáveis e `SafeBalanceBreakdown` + `warnings`.
 - [x] **S2-05** `SafeToInvestEngineTest`: todos os casos do PRD §6.2.4 + histórico de 14 a 30 dias + conta fixa no cartão (não deduzir em dobro) + fatura que vence depois do salário.
-- [ ] **S2-06** `GET /cashflow/safe-balance` com cache Caffeine por usuário, invalidado em qualquer escrita de transação, conta fixa, conta ou perfil.
+- [x] **S2-06** `GET /cashflow/safe-balance` com cache Caffeine por usuário, invalidado em qualquer escrita de transação, conta fixa, conta ou perfil.
 
 ## Sprint 3 — [INOVAÇÃO 2 e 3] Mercado, Alocador e Simulador
 
@@ -62,4 +62,6 @@ Checklist executável. Regras:
 
 ## Backlog descoberto
 
-_(vazio)_
+- [ ] Permitir ao usuário escolher as categorias essenciais (hoje fixas em GROCERIES, MEALS, TRANSPORT e HEALTH).
+- [ ] Feriados estaduais e municipais no calendário bancário (exige a UF/cidade no perfil).
+- [ ] Reconhecer como duplicada a mesma transação importada por CSV e por OFX.

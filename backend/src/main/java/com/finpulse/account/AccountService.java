@@ -9,6 +9,8 @@ import com.finpulse.shared.money.Money;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
+import com.finpulse.shared.event.FinancialDataChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,9 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class AccountService {
 
     private final AccountRepository accounts;
+    private final ApplicationEventPublisher events;
 
-    public AccountService(AccountRepository accounts) {
+    public AccountService(AccountRepository accounts, ApplicationEventPublisher events) {
         this.accounts = accounts;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -32,7 +36,9 @@ public class AccountService {
         BigDecimal balance = req.balance() == null ? Money.ZERO : Money.normalize(req.balance());
         Account account = new Account(userId, req.name().trim(), req.type(), balance,
                 toShort(req.closingDay()), toShort(req.dueDay()));
-        return AccountResponse.from(accounts.save(account));
+        Account saved = accounts.save(account);
+        events.publishEvent(new FinancialDataChanged(userId));
+        return AccountResponse.from(saved);
     }
 
     @Transactional
@@ -42,6 +48,7 @@ public class AccountService {
         account.rename(req.name().trim());
         account.updateBalance(Money.normalize(req.balance()));
         account.updateCardCycle(toShort(req.closingDay()), toShort(req.dueDay()));
+        events.publishEvent(new FinancialDataChanged(userId));
         return AccountResponse.from(account);
     }
 

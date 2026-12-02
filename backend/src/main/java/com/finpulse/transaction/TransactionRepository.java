@@ -1,6 +1,8 @@
 package com.finpulse.transaction;
 
+import java.time.LocalDate;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -14,6 +16,11 @@ import org.springframework.data.repository.query.Param;
 public interface TransactionRepository extends JpaRepository<Transaction, UUID>, JpaSpecificationExecutor<Transaction> {
 
     Optional<Transaction> findByIdAndUserId(UUID id, UUID userId);
+
+    List<Transaction> findAllByUserIdAndOccurredOnBetween(UUID userId, LocalDate from, LocalDate to);
+
+    @Query("select min(t.occurredOn) from Transaction t where t.userId = :userId")
+    Optional<LocalDate> findEarliestOccurredOn(@Param("userId") UUID userId);
 
     @Query("select t.dedupKey from Transaction t where t.accountId = :accountId and t.dedupKey in :keys")
     Set<String> findExistingDedupKeys(@Param("accountId") UUID accountId, @Param("keys") Collection<String> keys);

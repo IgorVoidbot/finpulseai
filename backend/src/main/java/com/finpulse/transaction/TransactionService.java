@@ -20,6 +20,8 @@ import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import com.finpulse.shared.event.FinancialDataChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,9 +33,11 @@ public class TransactionService {
     private final TransactionRepository transactions;
     private final AccountService accountService;
     private final CategorizationService categorization;
+    private final ApplicationEventPublisher events;
 
     public TransactionService(TransactionRepository transactions, AccountService accountService,
-            CategorizationService categorization) {
+            CategorizationService categorization, ApplicationEventPublisher events) {
+        this.events = events;
         this.transactions = transactions;
         this.accountService = accountService;
         this.categorization = categorization;
@@ -59,7 +63,9 @@ public class TransactionService {
         }
         Transaction t = new Transaction(userId, req.accountId(), null, req.occurredOn(), signed, description,
                 normalized, category, source, TransactionSource.MANUAL, null, "MANUAL:" + UUID.randomUUID());
-        return TransactionResponse.from(transactions.save(t));
+        Transaction saved = transactions.save(t);
+        events.publishEvent(new FinancialDataChanged(userId));
+        return TransactionResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
@@ -108,6 +114,7 @@ public class TransactionService {
         }
         t.changeCategory(req.category(), CategorySource.MANUAL);
         transactions.flush();
+        events.publishEvent(new FinancialDataChanged(userId));
         return new UpdateCategoryResponse(TransactionResponse.from(t), learnedKeyword, reapplied);
     }
 }

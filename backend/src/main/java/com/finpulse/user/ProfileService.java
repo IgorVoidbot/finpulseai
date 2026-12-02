@@ -6,6 +6,8 @@ import com.finpulse.user.ProfileDtos.ProfileResponse;
 import com.finpulse.user.ProfileDtos.UpdateProfileRequest;
 import java.math.RoundingMode;
 import java.util.UUID;
+import com.finpulse.shared.event.FinancialDataChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,9 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProfileService {
 
     private final FinancialProfileRepository profiles;
+    private final ApplicationEventPublisher events;
 
-    public ProfileService(FinancialProfileRepository profiles) {
+    public ProfileService(FinancialProfileRepository profiles, ApplicationEventPublisher events) {
         this.profiles = profiles;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -44,6 +48,7 @@ public class ProfileService {
         if (req.minContribution() != null) {
             p.setMinContribution(Money.normalize(req.minContribution()));
         }
+        events.publishEvent(new FinancialDataChanged(userId));
         return toResponse(p);
     }
 
