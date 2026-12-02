@@ -1,0 +1,76 @@
+# FinPulse AI
+
+Analisador de fluxo de caixa que calcula o **Saldo Livre Real** (quanto dá para investir hoje sem comprometer faturas, contas e gastos essenciais até o próximo salário) e o transforma em um **plano educacional de microaporte**.
+
+> Conteúdo educacional. Não é recomendação de investimento (ver `PRD.md` §8).
+
+| Documento | Para quê |
+| :--- | :--- |
+| [`PRD.md`](PRD.md) | O quê e por quê: especificação dos motores, invariantes, arquitetura |
+| [`TASKS.md`](TASKS.md) | Checklist de sprints |
+| [`PROGRESS.md`](PROGRESS.md) | Onde a última sessão parou (handoff entre agentes) |
+| [`AGENTS.md`](AGENTS.md) | Regras para agentes de IA (Claude Code, Codex) |
+| [`agents/`](agents/) | Papéis especializados (backend, motores, frontend, IA, QA, revisor) |
+
+## Requisitos
+
+- JDK 25
+- Docker (PostgreSQL local e Testcontainers nos testes)
+- Node 22+ (frontend, a partir da Sprint 4)
+
+O Maven não precisa estar instalado: use o wrapper `./mvnw`.
+
+## Rodando
+
+```bash
+cp .env.example .env
+# edite .env: defina POSTGRES_PASSWORD/DB_PASSWORD e gere JWT_SECRET com: openssl rand -base64 48
+
+docker compose up -d postgres
+cd backend
+./mvnw spring-boot:run          # API em http://localhost:8080 (lê ../.env)
+```
+
+Sem compose (sobe um Postgres descartável via Testcontainers):
+
+```bash
+cd backend && ./mvnw spring-boot:test-run
+```
+
+## Testes
+
+```bash
+cd backend && ./mvnw verify     # unidade (*Test) + integração (*IT, com PostgreSQL real)
+```
+
+## API (Sprint 1)
+
+Todas as rotas, exceto cadastro, login e health, exigem `Authorization: Bearer <token>`. Valores monetários trafegam como **string decimal** (`"1234.56"`). Erros seguem a RFC 9457 (`application/problem+json`).
+
+| Método | Rota | Descrição |
+| :--- | :--- | :--- |
+| POST | `/api/v1/auth/register` | `{email, password}` → `{accessToken, tokenType, expiresIn}` |
+| POST | `/api/v1/auth/login` | idem |
+| GET/PUT | `/api/v1/profile` | Perfil financeiro (salário, dia do pagamento, estimativas, parâmetros) |
+| GET/POST | `/api/v1/accounts` · PUT `/api/v1/accounts/{id}` | Contas: `CHECKING`, `RESERVE`, `CREDIT_CARD` (exige `closingDay`/`dueDay`), `INVESTMENT` |
+| POST | `/api/v1/imports` | Multipart: `file`, `accountId`, `format` (opcional), `positiveIsExpense` (opcional) |
+| GET | `/api/v1/transactions` | Filtros `accountId`, `category`, `from`, `to`; paginação `page`, `size` |
+| POST | `/api/v1/transactions` | Lançamento manual: `{accountId, occurredOn, amount, direction: EXPENSE/INCOME, description, category?}` |
+| PATCH | `/api/v1/transactions/{id}/category` | `{category, learnRule, keyword?}` para corrigir a categoria e aprender a regra |
+
+Exemplo rápido:
+
+```bash
+TOKEN=$(curl -s localhost:8080/api/v1/auth/register -H 'Content-Type: application/json' \
+  -d '{"email":"eu@exemplo.com","password":"minha-senha-123"}' | jq -r .accessToken)
+
+ACC=$(curl -s localhost:8080/api/v1/accounts -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"name":"Corrente","type":"CHECKING","balance":"1500.00"}' | jq -r .id)
+
+curl -s localhost:8080/api/v1/imports -H "Authorization: Bearer $TOKEN" \
+  -F file=@extrato.csv -F accountId=$ACC
+```
+
+### Formato de CSV aceito
+
+O cabeçalho precisa ter colunas de **data**, **descrição** e **valor** (aliases aceitos: `Data`, `Histórico`, `Descrição`, `Valor (R$)`, `date`, `title`, `amount`...). A coluna `D/C` é opcional. O delimitador (`;`, `,`, TAB) e o encoding (UTF-8 ou Latin-1) são detectados automaticamente. Linhas de "SALDO" são ignoradas.

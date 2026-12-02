@@ -1,0 +1,5 @@
+finpulse:
+  jwt:
+    # Segredo exclusivo de teste (não usar em nenhum outro ambiente)
+    secret: test-secret-0123456789-abcdefghij-ABCDEFGHIJ-xyz
+    ttl-minutes: 5

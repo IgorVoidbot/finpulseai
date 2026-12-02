@@ -1,0 +1,9 @@
+package com.finpulse.shared.error;
+
+/** Requisição bem formada que viola uma regra de negócio (HTTP 422). */
+public class BusinessRuleException extends RuntimeException {
+
+    public BusinessRuleException(String message) {
+        super(message);
+    }
+}

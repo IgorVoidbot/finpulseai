@@ -1,0 +1,65 @@
+# TASKS — FinPulse AI
+
+Checklist executável. Regras:
+- Marque `[x]` **somente** quando a tarefa atende à *Definição de Pronto* abaixo.
+- Uma tarefa em andamento recebe `[~]` e o nome do agente/CLI. Ex.: `[~] (claude)`.
+- Tarefas novas descobertas durante o trabalho entram em **Backlog descoberto**, no fim deste arquivo, e não no meio de uma sprint.
+
+**Definição de Pronto (DoD):**
+1. Código compila e `cd backend && ./mvnw verify` (e/ou `cd frontend && npm test && npm run build`) passa.
+2. Testes cobrem o caminho feliz e as bordas exigidas pelo PRD §6.2.
+3. Nenhuma violação das invariantes do PRD §6.2.
+4. `PROGRESS.md` atualizado.
+5. Commit feito no formato `S{n}-{nn}: descrição curta`.
+
+---
+
+## Sprint 1 — Fundação, Schema e Ingestão
+
+- [x] **S1-01** Estrutura do monorepo: `.gitignore`, `AGENTS.md`, `CLAUDE.md`, `README.md`, `docker-compose.yml` (PostgreSQL 17), `.env.example`.
+- [x] **S1-02** Projeto Spring Boot 4.2 / Java 25 (Maven Wrapper), configuração por variáveis de ambiente, Actuator health, base Testcontainers, `Money` e `GlobalExceptionHandler` (ProblemDetail).
+- [x] **S1-03** `V1__init_schema.sql`: `users`, `financial_profiles`, `accounts`, `transactions`, `recurring_bills`, `categorization_rules`, `import_batches`. Valores monetários em `NUMERIC(19,2)`.
+- [x] **S1-04** Auth JWT (`/auth/register`, `/auth/login`) + `GET/PUT /profile` + `GET/POST /accounts`. Teste de isolamento entre usuários.
+- [x] **S1-05** Importação CSV e OFX (`/imports`) com dedup por FITID (OFX) ou hash + ordinal (CSV). Testes com arquivos de exemplo (encoding Latin-1/UTF-8, vírgula decimal, datas `dd/MM/yyyy`).
+- [x] **S1-06** Categorizador por regras (palavras-chave padrão + regras do usuário com prioridade) e `PATCH /transactions/{id}/category` com opção "aprender regra".
+- [x] **S1-07** `POST /transactions` (manual), `GET /transactions` paginado e testes de integração ponta a ponta (registro → login → conta → importação → listagem).
+
+## Sprint 2 — [INOVAÇÃO 1] Motor de Saldo Livre Real
+
+- [ ] **S2-01** `BankingCalendar` (`shared/time`): feriados bancários nacionais (fixos + móveis via Páscoa) e `nextPayday(hoje, diaSalario)` com antecipação e dia 31 → último dia do mês.
+- [ ] **S2-02** CRUD de contas fixas (`/bills`) com `payment_method` e reconciliação automática (transação com valor ±5% e descrição semelhante no ciclo → paga).
+- [ ] **S2-03** Ciclo de fatura do cartão: dado o dia de fechamento e de vencimento, calcular faturas que vencem até o próximo salário e seus valores.
+- [ ] **S2-04** `SafeToInvestEngine` puro (PRD §4.1) com snapshots imutáveis e `SafeBalanceBreakdown` + `warnings`.
+- [ ] **S2-05** `SafeToInvestEngineTest`: todos os casos do PRD §6.2.4 + histórico de 14 a 30 dias + conta fixa no cartão (não deduzir em dobro) + fatura que vence depois do salário.
+- [ ] **S2-06** `GET /cashflow/safe-balance` com cache Caffeine por usuário, invalidado em qualquer escrita de transação, conta fixa, conta ou perfil.
+
+## Sprint 3 — [INOVAÇÃO 2 e 3] Mercado, Alocador e Simulador
+
+- [ ] **S3-01** Cliente BCB SGS (Selic 432, CDI 12, IPCA 433) com cache de 24h e *fallback* para o último valor conhecido persistido.
+- [ ] **S3-02** Cliente Brapi (cotações) com cache de 15 min, timeout, *retry* com *backoff* e *fallback* para o último preço persistido (com flag `stale`).
+- [ ] **S3-03** `V2__portfolio_and_catalog.sql`: `asset_catalog` (classe, setor, ticker, liquidez) pré-populado, `portfolio_positions`, `contributions`, `market_snapshots`.
+- [ ] **S3-04** `RiskFirstAllocator` puro (PRD §4.2, regras R0 a R5) + testes, incluindo testes de propriedade das invariantes (conservação, teto setorial, trava de reserva).
+- [ ] **S3-05** `CompoundSimulator` puro (PRD §4.3): IR regressivo por aporte, cenários de renda variável, poupança, nominal vs. real + testes com valores conferidos à mão.
+- [ ] **S3-06** `GET /plan/today` (orquestração) e `POST /contributions` (atualiza posições e saldo da reserva).
+
+## Sprint 4 — Frontend MVP
+
+- [ ] **S4-01** Projeto React 19 + TS strict + Vite + Tailwind + TanStack Query + Vitest. Cliente de API tipado e autenticação.
+- [ ] **S4-02** Onboarding em 3 passos (salário e dia, contas e reserva, estimativas de gasto essencial).
+- [ ] **S4-03** `SafeBalanceCard`: valor livre em destaque + raio-x das deduções + avisos.
+- [ ] **S4-04** `InvestmentPlanCard`: plano por classe, exemplos ilustrativos, aviso educacional, botão "Já investi".
+- [ ] **S4-05** `CompoundSimulatorChart`: slider (com debounce, cálculo no backend), cenários e comparativos.
+- [ ] **S4-06** `ImportModal` + lançamento rápido + tela de transações com correção de categoria.
+
+## Sprint 5 — Explicação, Empacotamento e Polimento
+
+- [ ] **S5-01** `TemplateExplainer`: textos por regra disparada (3 blocos) + testes de *snapshot*.
+- [ ] **S5-02** (Opcional, *feature flag*) `LlmExplainer` via Spring AI + `OutputGuardrail` (tickers, números, frases proibidas) com *fallback* para template.
+- [ ] **S5-03** `DELETE /me` (LGPD) + revisão de logs (sem dados pessoais).
+- [ ] **S5-04** `docker-compose.yml` completo (backend + frontend + postgres), Dockerfiles *multi-stage*, `README.md` final.
+
+---
+
+## Backlog descoberto
+
+_(vazio)_
