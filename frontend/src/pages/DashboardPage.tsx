@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { cashflowApi } from '../api/endpoints';
+import { cashflowApi, planApi } from '../api/endpoints';
+import { InvestmentPlanCard } from '../components/InvestmentPlanCard';
 import { SafeBalanceCard } from '../components/SafeBalanceCard';
 import { ErrorState, LoadingCard } from '../components/ui/States';
 
 export function DashboardPage() {
   const safeBalance = useQuery({ queryKey: ['safe-balance'], queryFn: cashflowApi.safeBalance });
+  const plan = useQuery({ queryKey: ['plan'], queryFn: planApi.today });
 
   return (
     <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
@@ -14,6 +16,11 @@ export function DashboardPage() {
           <ErrorState message={safeBalance.error.message} onRetry={() => void safeBalance.refetch()} />
         )}
         {safeBalance.isSuccess && <SafeBalanceCard data={safeBalance.data} />}
+      </div>
+      <div className="space-y-4">
+        {plan.isPending && <LoadingCard label="Montando seu plano" />}
+        {plan.isError && <ErrorState message={plan.error.message} onRetry={() => void plan.refetch()} />}
+        {plan.isSuccess && <InvestmentPlanCard data={plan.data} />}
       </div>
     </div>
   );

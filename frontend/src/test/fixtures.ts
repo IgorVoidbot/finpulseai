@@ -1,4 +1,4 @@
-import type { SafeBalanceBreakdown } from '../api/types';
+import type { PlanResponse, ProjectionResult, SafeBalanceBreakdown } from '../api/types';
 
 export function breakdown(overrides: Partial<SafeBalanceBreakdown> = {}): SafeBalanceBreakdown {
   return {
@@ -19,6 +19,59 @@ export function breakdown(overrides: Partial<SafeBalanceBreakdown> = {}): SafeBa
     ],
     safetyMargin: '203.10', safetyMarginBasis: 'PERCENT', totalCommitments: '2234.10', safeToInvest: '2765.90',
     warnings: [],
+    ...overrides,
+  };
+}
+
+export function projection(): ProjectionResult {
+  const h = (months: number, invested: string, net: string, pess: string, base: string, opt: string) => ({
+    months, redemptionDate: '2027-03-10', invested,
+    checkingAccount: { nominal: invested, real: invested }, savings: { nominal: invested, real: invested },
+    fixedIncome: { gross: net, incomeTax: '0.00', net, netReal: net },
+    equityBeforeTax: { pessimistic: { nominal: pess, real: pess }, base: { nominal: base, real: base },
+      optimistic: { nominal: opt, real: opt } },
+  });
+  return {
+    assumptions: { fixedIncomeMonthly: '0.0116415611', savingsMonthly: '0.0050000000', savingsSelicRule: false,
+      inflationMonthly: '0.0032737398', equityPessimisticNominalAnnual: '-0.0640000000',
+      equityBaseNominalAnnual: '0.0816000000', equityOptimisticNominalAnnual: '0.1232000000',
+      fixedIncomeRealAnnual: '0.0960000000' },
+    horizons: [
+      h(12, '1200.00', '1275.77', '1150.00', '1252.40', '1278.66'),
+      h(36, '3600.00', '4346.91', '3300.00', '4072.14', '4327.98'),
+      h(60, '6000.00', '8294.62', '5400.00', '7370.83', '8174.93'),
+    ],
+  };
+}
+
+export function plan(overrides: Partial<PlanResponse> = {}): PlanResponse {
+  return {
+    today: '2026-03-10',
+    safeBalance: { safeToInvest: '300.00', nextPayday: '2026-04-02', daysRemaining: 23, warnings: [] },
+    plan: {
+      amount: '300.00', rules: ['R1_RESERVE_FIRST', 'R2_TARGET_ALLOCATION', 'R5_MAX_ASSETS'],
+      items: [
+        { ticker: 'TESOURO-SELIC', name: 'Tesouro Selic', description: 'Título público com liquidez diária.',
+          assetClass: 'RESERVE_LIQUID', sector: 'GOVERNMENT', amount: '100.00', quantity: null, unitPrice: null, priceStale: false },
+        { ticker: 'TESOURO-IPCA', name: 'Tesouro IPCA+', description: 'Protege da inflação.',
+          assetClass: 'FIXED_INCOME', sector: 'GOVERNMENT', amount: '120.00', quantity: null, unitPrice: null, priceStale: false },
+        { ticker: 'ITUB4', name: 'Itaú Unibanco PN', description: 'Banco.', assetClass: 'EQUITY', sector: 'FINANCIAL',
+          amount: '35.00', quantity: '1', unitPrice: '35.00', priceStale: true },
+      ],
+      leftover: '45.00', leftoverTicker: 'TESOURO-SELIC', accumulatingFor: ['KNRI11'],
+      reserveTarget: '2700.00', reserveBalance: '2600.00', reserveGapAfter: '0.00', essentialMonthly: '900.00',
+    },
+    simulatedMonthlyContribution: '300.00',
+    projection: projection(),
+    market: {
+      indicators: {
+        selic: { code: 'SELIC_ANNUAL', value: '0.15000000', referenceDate: '2026-03-10', stale: false },
+        cdi: { code: 'CDI_ANNUAL', value: '0.14899981', referenceDate: '2026-03-09', stale: false },
+        ipca12m: { code: 'IPCA_12M', value: '0.04900000', referenceDate: '2026-02-01', stale: false },
+      },
+      staleQuotes: ['ITUB4'], unavailableQuotes: [], warning: null,
+    },
+    disclaimer: 'Conteúdo educacional. Não é recomendação de investimento.',
     ...overrides,
   };
 }
