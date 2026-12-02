@@ -1,0 +1,364 @@
+package com.finpulse.engine.cashflow;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.finpulse.account.AccountType;
+import com.finpulse.engine.cashflow.CashflowModel.BillDefinition;
+import com.finpulse.engine.cashflow.CashflowModel.CardAccount;
+import com.finpulse.engine.cashflow.CashflowModel.CheckingAccount;
+import com.finpulse.engine.cashflow.CashflowModel.Tx;
+import com.finpulse.engine.cashflow.SafeBalanceBreakdown.AverageBasis;
+import com.finpulse.engine.cashflow.SafeBalanceBreakdown.EssentialItem;
+import com.finpulse.engine.cashflow.SafeBalanceBreakdown.SafetyMarginBasis;
+import com.finpulse.engine.cashflow.SafeBalanceBreakdown.Warning;
+import com.finpulse.engine.cashflow.SafeBalanceBreakdown.WarningCode;
+import com.finpulse.transaction.TransactionCategory;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/*
+ * Casos (PRD §6.2.4 + TASKS S2-05): cenário completo conferido à mão; saldo insuficiente (retorno zero e
+ * aviso com déficit); saldo zero sem dados; resultado exatamente zero na fronteira; véspera do salário (D = 1);
+ * hoje = dia do salário; virada de ano; primeiro mês sem histórico (estimativas, com arredondamento de centavos);
+ * histórico parcial (14–29 dias); conta fixa no cartão não deduzida em dobro; fatura que vence depois do
+ * salário não deduzida; margem pelo piso vs. percentual; saldo desatualizado; validação da entrada.
+ * Invariante verificada em todos: cada total é a soma exata das parcelas e safe = max(0, S − total).
+ */
+class SafeToInvestEngineTest {
+
+    private static final Set<TransactionCategory> ESSENTIALS = EnumSet.of(TransactionCategory.GROCERIES,
+            TransactionCategory.MEALS, TransactionCategory.TRANSPORT, TransactionCategory.HEALTH);
+    private static final UUID CHECKING_ID = UUID.randomUUID();
+    private static final UUID CARD_ID = UUID.randomUUID();
+    private static final CardAccount CARD = new CardAccount(CARD_ID, "Cartão", 3, 10);
+
+    private final SafeToInvestEngine engine = new SafeToInvestEngine();
+
+    // ---------- builders ----------
+
+    private static final class Scenario {
+        LocalDate today = LocalDate.of(2026, 3, 10);
+        int payday = 5;
+        BigDecimal balance = new BigDecimal("5000.00");
+        LocalDate balanceAsOf = null;
+        boolean hasChecking = true;
+        List<CardAccount> cards = new ArrayList<>();
+        List<BillDefinition> bills = new ArrayList<>();
+        List<Tx> txs = new ArrayList<>();
+        LocalDate historyStart = LocalDate.of(2026, 1, 1);
+        Map<TransactionCategory, BigDecimal> estimates = new EnumMap<>(TransactionCategory.class);
+        BigDecimal floor = new BigDecimal("50.00");
+        BigDecimal percent = new BigDecimal("0.10");
+
+        SafeToInvestInput build() {
+            List<CheckingAccount> accounts = hasChecking
+                    ? List.of(new CheckingAccount(CHECKING_ID, "Corrente", balance,
+                    balanceAsOf != null ? balanceAsOf : today))
+                    : List.of();
+            return new SafeToInvestInput(today, payday, accounts, cards, bills, txs, historyStart, estimates,
+                    ESSENTIALS, floor, percent);
+        }
+    }
+
+    private static Tx spend(String date, String amount, TransactionCategory category) {
+        return new Tx(CHECKING_ID, AccountType.CHECKING, LocalDate.parse(date), new BigDecimal(amount).negate(),
+                category, category.name());
+    }
+
+    private static Tx cardSpend(String date, String amount, TransactionCategory category, String desc) {
+        return new Tx(CARD_ID, AccountType.CREDIT_CARD, LocalDate.parse(date), new BigDecimal(amount).negate(),
+                category, desc);
+    }
+
+    private static BillDefinition bill(String name, String amount, int dueDay, boolean card, String keyword) {
+        return new BillDefinition(UUID.randomUUID(), name, new BigDecimal(amount), dueDay, card, keyword);
+    }
+
+    private static EssentialItem item(SafeBalanceBreakdown b, TransactionCategory c) {
+        return b.essentials().stream().filter(i -> i.category() == c).findFirst().orElseThrow();
+    }
+
+    private static List<WarningCode> codes(SafeBalanceBreakdown b) {
+        return b.warnings().stream().map(Warning::code).toList();
+    }
+
+    /** Invariantes de auditabilidade válidas para qualquer resultado. */
+    private static void assertConsistent(SafeBalanceBreakdown b) {
+        BigDecimal s = b.balances().stream().map(SafeBalanceBreakdown.BalanceItem::balance)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal f = b.invoices().stream().map(CardInvoiceCalculator.CardInvoice::pending)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal c = b.bills().stream().map(BillReconciler.PendingBill::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal v = b.essentials().stream().map(EssentialItem::projected).reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertThat(b.availableBalance()).isEqualByComparingTo(s);
+        assertThat(b.invoicesTotal()).isEqualByComparingTo(f);
+        assertThat(b.billsTotal()).isEqualByComparingTo(c);
+        assertThat(b.essentialTotal()).isEqualByComparingTo(v);
+        assertThat(b.totalCommitments()).isEqualByComparingTo(f.add(c).add(v).add(b.safetyMargin()));
+        assertThat(b.safeToInvest()).isEqualByComparingTo(s.subtract(b.totalCommitments()).max(BigDecimal.ZERO));
+        assertThat(b.safeToInvest().signum()).isGreaterThanOrEqualTo(0);
+        for (BigDecimal money : List.of(b.availableBalance(), b.invoicesTotal(), b.billsTotal(), b.essentialTotal(),
+                b.safetyMargin(), b.totalCommitments(), b.safeToInvest())) {
+            assertThat(money.scale()).isEqualTo(2);
+        }
+        for (EssentialItem i : b.essentials()) {
+            assertThat(i.projected()).isEqualByComparingTo(i.dailyAverage().multiply(BigDecimal.valueOf(i.days())));
+        }
+    }
+
+    private SafeBalanceBreakdown run(Scenario s) {
+        SafeBalanceBreakdown b = engine.calculate(s.build());
+        assertConsistent(b);
+        return b;
+    }
+
+    /** Cenário completo usado por vários testes. */
+    private static Scenario fullScenario() {
+        Scenario s = new Scenario();
+        s.cards.add(CARD);
+        // Fatura de março: compras em [03/02, 03/03) = 800,00, vence 10/03 (= hoje, ainda não vencida).
+        s.txs.add(cardSpend("2026-02-15", "500.00", TransactionCategory.SHOPPING, "LOJA"));
+        s.txs.add(cardSpend("2026-02-28", "300.00", TransactionCategory.LEISURE, "CINEMA"));
+        // Contas fixas: Luz (pendente, vence 20/03) e Aluguel (pago em 08/03).
+        s.bills.add(bill("Luz", "150.00", 20, false, "ENEL"));
+        s.bills.add(bill("Aluguel", "1200.00", 8, false, "ALUGUEL"));
+        s.txs.add(new Tx(CHECKING_ID, AccountType.CHECKING, LocalDate.of(2026, 3, 8), new BigDecimal("-1200.00"),
+                TransactionCategory.BILLS, "PIX ENVIADO ALUGUEL APTO"));
+        // Essenciais na janela de 30 dias [09/02, 10/03]:
+        s.txs.add(spend("2026-02-08", "500.00", TransactionCategory.GROCERIES)); // fora da janela
+        s.txs.add(spend("2026-02-09", "400.00", TransactionCategory.GROCERIES)); // primeiro dia da janela
+        s.txs.add(spend("2026-03-10", "500.00", TransactionCategory.GROCERIES)); // hoje, conta
+        s.txs.add(spend("2026-03-01", "450.00", TransactionCategory.MEALS));
+        s.txs.add(spend("2026-03-02", "100.00", TransactionCategory.HEALTH));
+        s.txs.add(new Tx(CHECKING_ID, AccountType.CHECKING, LocalDate.of(2026, 3, 3), new BigDecimal("40.00"),
+                TransactionCategory.HEALTH, "ESTORNO FARMACIA"));
+        return s;
+    }
+
+    // ---------- testes ----------
+
+    @Test
+    void fullScenarioMatchesHandCalculation() {
+        SafeBalanceBreakdown b = run(fullScenario());
+
+        // Salário dia 5: abril antecipado para 02/04 (05 domingo, 04 sábado, 03 Sexta-feira Santa).
+        assertThat(b.nextPayday()).isEqualTo(LocalDate.of(2026, 4, 2));
+        assertThat(b.cycleStart()).isEqualTo(LocalDate.of(2026, 3, 5));
+        assertThat(b.daysRemaining()).isEqualTo(23); // 21 dias até 31/03 + 2
+
+        assertThat(b.invoicesTotal()).isEqualByComparingTo("800.00");
+        assertThat(b.billsTotal()).isEqualByComparingTo("150.00");
+        assertThat(b.bills()).singleElement().satisfies(p -> assertThat(p.name()).isEqualTo("Luz"));
+
+        // Mercado: 900,00 / 30 = 30,00/dia × 23 = 690,00
+        assertThat(item(b, TransactionCategory.GROCERIES).dailyAverage()).isEqualByComparingTo("30.00");
+        assertThat(item(b, TransactionCategory.GROCERIES).projected()).isEqualByComparingTo("690.00");
+        // Refeições: 450,00 / 30 = 15,00 × 23 = 345,00
+        assertThat(item(b, TransactionCategory.MEALS).projected()).isEqualByComparingTo("345.00");
+        // Transporte: sem gastos → 0
+        assertThat(item(b, TransactionCategory.TRANSPORT).projected()).isEqualByComparingTo("0.00");
+        // Saúde: 100,00 − 40,00 de estorno = 60,00 / 30 = 2,00 × 23 = 46,00
+        assertThat(item(b, TransactionCategory.HEALTH).projected()).isEqualByComparingTo("46.00");
+        assertThat(b.essentialTotal()).isEqualByComparingTo("1081.00");
+        assertThat(b.essentials()).allSatisfy(i -> assertThat(i.basis()).isEqualTo(AverageBasis.HISTORY));
+
+        // B = max(50,00; 10% × (800 + 150 + 1081 = 2031,00)) = 203,10
+        assertThat(b.safetyMargin()).isEqualByComparingTo("203.10");
+        assertThat(b.safetyMarginBasis()).isEqualTo(SafetyMarginBasis.PERCENT);
+        assertThat(b.totalCommitments()).isEqualByComparingTo("2234.10");
+        assertThat(b.safeToInvest()).isEqualByComparingTo("2765.90");
+        assertThat(b.warnings()).isEmpty();
+    }
+
+    @Test
+    void insufficientBalanceReturnsZeroWithDeficitWarning() {
+        Scenario s = fullScenario();
+        s.balance = new BigDecimal("300.00");
+        SafeBalanceBreakdown b = run(s);
+
+        assertThat(b.safeToInvest()).isEqualByComparingTo("0.00");
+        assertThat(b.warnings()).filteredOn(w -> w.code() == WarningCode.COMMITMENTS_EXCEED_BALANCE)
+                .singleElement().satisfies(w -> {
+                    assertThat(w.amount()).isEqualByComparingTo("1934.10"); // 2234,10 − 300,00
+                    assertThat(w.message()).contains("R$ 1.934,10");
+                });
+    }
+
+    @Test
+    void zeroBalanceWithoutAnyDataIsSafeZero() {
+        Scenario s = new Scenario();
+        s.balance = BigDecimal.ZERO;
+        s.historyStart = null;
+        SafeBalanceBreakdown b = run(s);
+
+        assertThat(b.safeToInvest()).isEqualByComparingTo("0.00");
+        assertThat(b.essentials()).allSatisfy(i -> assertThat(i.basis()).isEqualTo(AverageBasis.NO_DATA));
+        assertThat(b.safetyMargin()).isEqualByComparingTo("50.00");
+        assertThat(b.safetyMarginBasis()).isEqualTo(SafetyMarginBasis.FLOOR);
+        assertThat(codes(b)).contains(WarningCode.SHORT_HISTORY, WarningCode.COMMITMENTS_EXCEED_BALANCE)
+                .filteredOn(c -> c == WarningCode.MISSING_ESTIMATE).hasSize(4);
+    }
+
+    @Test
+    void exactlyZeroAtBoundaryHasNoDeficitWarning() {
+        Scenario s = fullScenario();
+        s.balance = new BigDecimal("2234.10");
+        SafeBalanceBreakdown b = run(s);
+        assertThat(b.safeToInvest()).isEqualByComparingTo("0.00");
+        assertThat(codes(b)).doesNotContain(WarningCode.COMMITMENTS_EXCEED_BALANCE);
+
+        s.balance = new BigDecimal("2234.11");
+        assertThat(run(s).safeToInvest()).isEqualByComparingTo("0.01");
+    }
+
+    @Test
+    void dayBeforePaydayProjectsOneDay() {
+        Scenario s = new Scenario();
+        s.today = LocalDate.of(2026, 4, 1);
+        s.historyStart = null;
+        s.balance = new BigDecimal("100.00");
+        s.estimates.put(TransactionCategory.GROCERIES, new BigDecimal("900.00"));
+        s.estimates.put(TransactionCategory.MEALS, BigDecimal.ZERO);
+        s.estimates.put(TransactionCategory.TRANSPORT, BigDecimal.ZERO);
+        s.estimates.put(TransactionCategory.HEALTH, BigDecimal.ZERO);
+        SafeBalanceBreakdown b = run(s);
+
+        assertThat(b.nextPayday()).isEqualTo(LocalDate.of(2026, 4, 2));
+        assertThat(b.daysRemaining()).isEqualTo(1);
+        // 900/30 = 30,00 × 1 = 30,00; B = piso 50,00; total 80,00 → 100,00 − 80,00 = 20,00
+        assertThat(b.safeToInvest()).isEqualByComparingTo("20.00");
+        assertThat(codes(b)).containsExactly(WarningCode.SHORT_HISTORY);
+    }
+
+    @Test
+    void onPaydayTheNextCycleStartsToday() {
+        Scenario s = new Scenario();
+        s.today = LocalDate.of(2026, 3, 5);
+        SafeBalanceBreakdown b = run(s);
+        assertThat(b.cycleStart()).isEqualTo(LocalDate.of(2026, 3, 5));
+        assertThat(b.nextPayday()).isEqualTo(LocalDate.of(2026, 4, 2));
+        assertThat(b.daysRemaining()).isEqualTo(28);
+    }
+
+    @Test
+    void yearBoundary() {
+        Scenario s = new Scenario();
+        s.today = LocalDate.of(2026, 12, 20);
+        s.bills.add(bill("Seguro", "60.00", 2, false, null)); // vence 02/01/2027, antes do salário de 05/01
+        SafeBalanceBreakdown b = run(s);
+        assertThat(b.nextPayday()).isEqualTo(LocalDate.of(2027, 1, 5));
+        assertThat(b.daysRemaining()).isEqualTo(16); // 11 dias até 31/12 + 5
+        assertThat(b.bills()).singleElement()
+                .satisfies(p -> assertThat(p.dueDate()).isEqualTo(LocalDate.of(2027, 1, 2)));
+    }
+
+    @Test
+    void firstMonthUsesEstimatesWithCentRounding() {
+        Scenario s = new Scenario();
+        s.historyStart = LocalDate.of(2026, 3, 1); // 10 dias de histórico < 14
+        s.estimates.put(TransactionCategory.GROCERIES, new BigDecimal("1000.00"));
+        s.estimates.put(TransactionCategory.MEALS, new BigDecimal("300.00"));
+        s.estimates.put(TransactionCategory.HEALTH, BigDecimal.ZERO);
+        // Gastos reais existem mas são ignorados enquanto o histórico é curto.
+        s.txs.add(spend("2026-03-05", "999.00", TransactionCategory.GROCERIES));
+        SafeBalanceBreakdown b = run(s);
+
+        // 1000/30 = 33,333... → 33,33 × 23 = 766,59
+        assertThat(item(b, TransactionCategory.GROCERIES).dailyAverage()).isEqualByComparingTo("33.33");
+        assertThat(item(b, TransactionCategory.GROCERIES).projected()).isEqualByComparingTo("766.59");
+        assertThat(item(b, TransactionCategory.GROCERIES).basis()).isEqualTo(AverageBasis.ESTIMATE);
+        // 300/30 = 10,00 × 23 = 230,00
+        assertThat(item(b, TransactionCategory.MEALS).projected()).isEqualByComparingTo("230.00");
+        assertThat(item(b, TransactionCategory.TRANSPORT).basis()).isEqualTo(AverageBasis.NO_DATA);
+        assertThat(item(b, TransactionCategory.HEALTH).basis()).isEqualTo(AverageBasis.ESTIMATE);
+        // V = 996,59; B = 99,659 → 99,66 (HALF_EVEN); total 1096,25 → 5000 − 1096,25 = 3903,75
+        assertThat(b.safetyMargin()).isEqualByComparingTo("99.66");
+        assertThat(b.safeToInvest()).isEqualByComparingTo("3903.75");
+        assertThat(codes(b)).containsExactly(WarningCode.SHORT_HISTORY, WarningCode.MISSING_ESTIMATE);
+    }
+
+    @Test
+    void partialHistoryAveragesOverAvailableDays() {
+        Scenario s = new Scenario();
+        s.historyStart = LocalDate.of(2026, 2, 20); // 20/02 a 10/03 = 19 dias
+        s.txs.add(spend("2026-02-20", "180.00", TransactionCategory.GROCERIES));
+        s.txs.add(spend("2026-03-09", "200.00", TransactionCategory.GROCERIES));
+        SafeBalanceBreakdown b = run(s);
+        // 380,00 / 19 = 20,00 × 23 = 460,00
+        assertThat(item(b, TransactionCategory.GROCERIES).projected()).isEqualByComparingTo("460.00");
+        assertThat(item(b, TransactionCategory.GROCERIES).basis()).isEqualTo(AverageBasis.PARTIAL_HISTORY);
+        assertThat(codes(b)).containsExactly(WarningCode.PARTIAL_HISTORY);
+
+        s.historyStart = LocalDate.of(2026, 2, 25); // 14 dias exatos → ainda PARTIAL_HISTORY
+        assertThat(item(run(s), TransactionCategory.GROCERIES).basis()).isEqualTo(AverageBasis.PARTIAL_HISTORY);
+        s.historyStart = LocalDate.of(2026, 2, 26); // 13 dias → estimativa
+        assertThat(item(run(s), TransactionCategory.GROCERIES).basis()).isEqualTo(AverageBasis.NO_DATA);
+    }
+
+    @Test
+    void billChargedOnCardIsNotDeductedTwice() {
+        Scenario s = new Scenario();
+        s.cards.add(CARD);
+        s.bills.add(bill("Netflix", "55.90", 15, true, "NETFLIX"));
+        s.txs.add(cardSpend("2026-02-15", "55.90", TransactionCategory.BILLS, "NETFLIX COM"));
+        SafeBalanceBreakdown b = run(s);
+        assertThat(b.billsTotal()).isEqualByComparingTo("0.00");
+        assertThat(b.invoicesTotal()).isEqualByComparingTo("55.90");
+    }
+
+    @Test
+    void invoiceDueAfterPaydayIsNotDeducted() {
+        Scenario s = new Scenario();
+        s.cards.add(CARD);
+        s.txs.add(cardSpend("2026-03-05", "2000.00", TransactionCategory.SHOPPING, "TV")); // fatura de abril, vence 10/04
+        SafeBalanceBreakdown b = run(s);
+        assertThat(b.invoicesTotal()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void overdueItemsAreDeductedAndWarned() {
+        Scenario s = fullScenario();
+        s.today = LocalDate.of(2026, 3, 21); // Luz (20/03) e fatura (10/03) vencidas e não pagas
+        SafeBalanceBreakdown b = run(s);
+        assertThat(b.billsTotal()).isEqualByComparingTo("150.00");
+        assertThat(b.invoicesTotal()).isEqualByComparingTo("800.00");
+        assertThat(codes(b)).contains(WarningCode.OVERDUE_BILL, WarningCode.OVERDUE_INVOICE);
+    }
+
+    @Test
+    void staleBalanceAndMissingCheckingAreWarned() {
+        Scenario s = new Scenario();
+        s.balanceAsOf = LocalDate.of(2026, 3, 6); // 4 dias antes de hoje
+        assertThat(codes(run(s))).contains(WarningCode.STALE_BALANCE);
+        s.balanceAsOf = LocalDate.of(2026, 3, 7); // 3 dias → ainda aceitável
+        assertThat(codes(run(s))).doesNotContain(WarningCode.STALE_BALANCE);
+
+        s.hasChecking = false;
+        SafeBalanceBreakdown b = run(s);
+        assertThat(b.availableBalance()).isEqualByComparingTo("0.00");
+        assertThat(codes(b)).contains(WarningCode.NO_CHECKING_ACCOUNT);
+    }
+
+    @Test
+    void validatesInput() {
+        Scenario s = new Scenario();
+        s.payday = 0;
+        assertThatThrownBy(s::build).isInstanceOf(IllegalArgumentException.class);
+        s.payday = 5;
+        s.percent = new BigDecimal("1.01");
+        assertThatThrownBy(s::build).isInstanceOf(IllegalArgumentException.class);
+        s.percent = new BigDecimal("0.10");
+        s.floor = new BigDecimal("-1");
+        assertThatThrownBy(s::build).isInstanceOf(IllegalArgumentException.class);
+    }
+}
