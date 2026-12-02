@@ -1,0 +1,206 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { ApiError } from '../api/client';
+import { accountsApi, profileApi } from '../api/endpoints';
+import { Alert } from '../components/ui/Alert';
+import { Button } from '../components/ui/Button';
+import { MoneyField } from '../components/ui/MoneyField';
+import { TextField } from '../components/ui/TextField';
+import { parseMoneyInput } from '../lib/moneyInput';
+
+type Errors = Record<string, string>;
+
+const STEPS = ['Seu salário', 'Suas contas', 'Seus gastos'] as const;
+
+/** Inteiro de 1 a 31 a partir do texto digitado (dia do mês; não é valor monetário). */
+function parseDay(text: string): number | null {
+  if (!/^\d{1,2}$/.test(text.trim())) return null;
+  const day = Number(text.trim());
+  return day >= 1 && day <= 31 ? day : null;
+}
+
+/**
+ * Onboarding em 3 passos (S4-02). Não exige CSV/OFX: com salário, saldo e estimativas o Saldo Livre já pode ser
+ * calculado. Nada é gravado até o último passo, então voltar e corrigir é seguro.
+ */
+export function OnboardingPage() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [step, setStep] = useState(0);
+  const [errors, setErrors] = useState<Errors>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const [salary, setSalary] = useState('');
+  const [payday, setPayday] = useState('');
+  const [checking, setChecking] = useState('');
+  const [reserve, setReserve] = useState('');
+  const [hasCard, setHasCard] = useState(false);
+  const [cardName, setCardName] = useState('Cartão de crédito');
+  const [closingDay, setClosingDay] = useState('');
+  const [dueDay, setDueDay] = useState('');
+  const [groceries, setGroceries] = useState('');
+  const [meals, setMeals] = useState('');
+  const [transport, setTransport] = useState('');
+  const [health, setHealth] = useState('');
+
+  function validate(s: number): Errors {
+    const e: Errors = {};
+    if (s === 0) {
+      const v = parseMoneyInput(salary);
+      if (!v || v === '0.00') e.salary = 'Informe seu salário líquido (ex.: 3.500,00).';
+      if (parseDay(payday) === null) e.payday = 'Informe um dia entre 1 e 31.';
+    }
+    if (s === 1) {
+      if (parseMoneyInput(checking, { allowNegative: true }) === null) e.checking = 'Informe o saldo atual (pode ser 0).';
+      if (reserve.trim() && parseMoneyInput(reserve) === null) e.reserve = 'Valor inválido.';
+      if (hasCard) {
+        if (!cardName.trim()) e.cardName = 'Dê um nome ao cartão.';
+        if (parseDay(closingDay) === null) e.closingDay = 'Dia entre 1 e 31.';
+        if (parseDay(dueDay) === null) e.dueDay = 'Dia entre 1 e 31.';
+      }
+    }
+    if (s === 2) {
+      for (const [key, text] of Object.entries({ groceries, meals, transport, health })) {
+        if (text.trim() && parseMoneyInput(text) === null) e[key] = 'Valor inválido.';
+      }
+    }
+    return e;
+  }
+
+  function next(e: FormEvent) {
+    e.preventDefault();
+    const found = validate(step);
+    setErrors(found);
+    if (Object.keys(found).length > 0) return;
+    if (step < STEPS.length - 1) {
+      setStep(step + 1);
+    } else {
+      void submit();
+    }
+  }
+
+  const optionalMoney = (t: string) => (t.trim() ? parseMoneyInput(t) : null);
+
+  async function submit() {
+    setSaving(true);
+    setSubmitError(null);
+    try {
+      const existing = await accountsApi.list();
+      await profileApi.update({
+        netSalary: parseMoneyInput(salary) as string,
+        payday: parseDay(payday) as number,
+        estimateGroceriesMonthly: optionalMoney(groceries),
+        estimateMealsMonthly: optionalMoney(meals),
+        estimateTransportMonthly: optionalMoney(transport),
+        estimateHealthMonthly: optionalMoney(health),
+      });
+      // Idempotente: se a pessoa já tinha contas (ex.: repetiu o onboarding), atualiza em vez de duplicar.
+      const checkingBalance = parseMoneyInput(checking, { allowNegative: true }) as string;
+      const currentChecking = existing.find((a) => a.type === 'CHECKING');
+      if (currentChecking) {
+        await accountsApi.update(currentChecking.id, { name: currentChecking.name, balance: checkingBalance });
+      } else {
+        await accountsApi.create({ name: 'Conta corrente', type: 'CHECKING', balance: checkingBalance });
+      }
+      const reserveValue = optionalMoney(reserve);
+      if (reserveValue && reserveValue !== '0.00' && !existing.some((a) => a.type === 'RESERVE')) {
+        await accountsApi.create({ name: 'Reserva de emergência', type: 'RESERVE', balance: reserveValue });
+      }
+      if (hasCard && !existing.some((a) => a.type === 'CREDIT_CARD' && a.name === cardName.trim())) {
+        await accountsApi.create({ name: cardName.trim(), type: 'CREDIT_CARD',
+          closingDay: parseDay(closingDay) as number, dueDay: parseDay(dueDay) as number });
+      }
+      await queryClient.invalidateQueries();
+      navigate('/', { replace: true });
+    } catch (err) {
+      setSubmitError(err instanceof ApiError ? err.message : 'Não foi possível salvar. Tente novamente.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <main className="mx-auto min-h-dvh max-w-md px-5 py-8">
+      <p className="text-sm font-semibold text-brand-700">FinPulse</p>
+      <h1 className="mt-1 text-2xl font-bold">Vamos calcular seu Saldo Livre</h1>
+      <p className="mt-1 text-sm text-slate-600">3 passos rápidos. Você pode importar extratos depois.</p>
+
+      <ol className="mt-6 grid grid-cols-3 gap-2" aria-label="Progresso">
+        {STEPS.map((label, i) => (
+          <li key={label} aria-current={i === step ? 'step' : undefined}>
+            <div className={`h-1.5 rounded-full ${i <= step ? 'bg-brand-600' : 'bg-slate-200'}`} />
+            <span className={`mt-1 block text-xs ${i === step ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>
+              {label}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="sr-only" aria-live="polite">Passo {step + 1} de 3: {STEPS[step]}</p>
+
+      <form onSubmit={next} noValidate className="mt-6 space-y-4">
+        {submitError && <Alert tone="danger">{submitError}</Alert>}
+
+        {step === 0 && (
+          <>
+            <MoneyField label="Salário líquido mensal" value={salary} onChange={setSalary} error={errors.salary}
+              hint="O valor que cai na sua conta." autoFocus />
+            <TextField label="Dia do pagamento" inputMode="numeric" value={payday} error={errors.payday}
+              onChange={(e) => setPayday(e.target.value)} hint="Se cair em fim de semana ou feriado, antecipamos." />
+          </>
+        )}
+
+        {step === 1 && (
+          <>
+            <MoneyField label="Saldo atual da conta corrente" value={checking} onChange={setChecking}
+              error={errors.checking} hint="Pode ser negativo se estiver no cheque especial." autoFocus />
+            <MoneyField label="Reserva de emergência (opcional)" value={reserve} onChange={setReserve}
+              error={errors.reserve} hint="Dinheiro guardado com liquidez diária. Nunca entra no Saldo Livre." />
+            <label className="flex min-h-11 items-center gap-3 text-sm font-medium text-slate-700">
+              <input type="checkbox" className="size-5 accent-brand-700" checked={hasCard}
+                onChange={(e) => setHasCard(e.target.checked)} />
+              Tenho cartão de crédito
+            </label>
+            {hasCard && (
+              <div className="space-y-4 rounded-xl bg-slate-100 p-3">
+                <TextField label="Nome do cartão" value={cardName} error={errors.cardName}
+                  onChange={(e) => setCardName(e.target.value)} />
+                <div className="grid grid-cols-2 gap-3">
+                  <TextField label="Dia do fechamento" inputMode="numeric" value={closingDay}
+                    error={errors.closingDay} onChange={(e) => setClosingDay(e.target.value)} />
+                  <TextField label="Dia do vencimento" inputMode="numeric" value={dueDay}
+                    error={errors.dueDay} onChange={(e) => setDueDay(e.target.value)} />
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        {step === 2 && (
+          <>
+            <p className="text-sm text-slate-600">
+              Quanto você gasta por mês com o essencial? Usamos isso até termos 14 dias de histórico.
+            </p>
+            <MoneyField label="Mercado" value={groceries} onChange={setGroceries} error={errors.groceries} autoFocus />
+            <MoneyField label="Refeições fora / delivery" value={meals} onChange={setMeals} error={errors.meals} />
+            <MoneyField label="Transporte" value={transport} onChange={setTransport} error={errors.transport} />
+            <MoneyField label="Saúde e farmácia" value={health} onChange={setHealth} error={errors.health} />
+          </>
+        )}
+
+        <div className="flex gap-3 pt-2">
+          {step > 0 && (
+            <Button type="button" variant="secondary" onClick={() => { setErrors({}); setStep(step - 1); }}>
+              <ArrowLeft className="size-4" aria-hidden /> Voltar
+            </Button>
+          )}
+          <Button type="submit" block loading={saving}>
+            {step < 2 ? <>Continuar <ArrowRight className="size-4" aria-hidden /></> : <>Ver meu Saldo Livre <Check className="size-4" aria-hidden /></>}
+          </Button>
+        </div>
+      </form>
+    </main>
+  );
+}

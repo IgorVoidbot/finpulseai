@@ -45,7 +45,7 @@ Checklist executável. Regras:
 ## Sprint 4 — Frontend MVP
 
 - [x] **S4-01** Projeto React 19 + TS strict + Vite + Tailwind + TanStack Query + Vitest. Cliente de API tipado e autenticação.
-- [ ] **S4-02** Onboarding em 3 passos (salário e dia, contas e reserva, estimativas de gasto essencial).
+- [x] **S4-02** Onboarding em 3 passos (salário e dia, contas e reserva, estimativas de gasto essencial).
 - [ ] **S4-03** `SafeBalanceCard`: valor livre em destaque + raio-x das deduções + avisos.
 - [ ] **S4-04** `InvestmentPlanCard`: plano por classe, exemplos ilustrativos, aviso educacional, botão "Já investi".
 - [ ] **S4-05** `CompoundSimulatorChart`: slider (com debounce, cálculo no backend), cenários e comparativos.

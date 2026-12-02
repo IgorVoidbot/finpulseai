@@ -4,8 +4,10 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { useAuth } from './auth/AuthContext';
 import { AuthProvider } from './auth/AuthProvider';
 import { AppShell } from './components/AppShell';
+import { OnboardingGate } from './components/OnboardingGate';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { OnboardingPage } from './pages/OnboardingPage';
 import { createQueryClient } from './lib/queryClient';
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -18,8 +20,9 @@ export function AppRoutes() {
     <Routes>
       <Route path="/entrar" element={<AuthPage mode="login" />} />
       <Route path="/cadastro" element={<AuthPage mode="register" />} />
+      <Route path="/boas-vindas" element={<RequireAuth><OnboardingPage /></RequireAuth>} />
       <Route element={<RequireAuth><AppShell /></RequireAuth>}>
-        <Route index element={<DashboardPage />} />
+        <Route index element={<OnboardingGate><DashboardPage /></OnboardingGate>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

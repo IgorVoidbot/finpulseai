@@ -6,12 +6,13 @@
 
 - **Fase:** MVP
 - **Sprint atual:** Sprint 4 (em andamento)
-- **Última tarefa concluída:** S4-01 (fundação do frontend)
-- **Próxima tarefa imediata:** S4-02 onboarding em 3 passos (frontend-engineer)
-- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 203 de unidade + 47 de integração (backend) · 19 testes (frontend) (2026-12-02)
+- **Última tarefa concluída:** S4-02 (onboarding em 3 passos)
+- **Próxima tarefa imediata:** S4-03 SafeBalanceCard (frontend-engineer)
+- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 203 de unidade + 47 de integração (backend) · 40 testes (frontend) (2026-12-02)
 - **Repositório:** `origin` = https://github.com/IgorVoidbot/finpulseai (branch `main`), um commit por tarefa.
 
 ### Notas da Sprint 4
+- **S4-02:** `/boas-vindas` em 3 passos (salário e dia → contas, reserva e cartão opcional → estimativas de gasto essencial). **Não exige CSV/OFX.** Nada é gravado antes do último passo; no envio: `GET /accounts`, `PUT /profile`, depois cria ou atualiza a CHECKING (idempotente, não duplica se repetir), cria a RESERVE se > 0 e o cartão se marcado. `OnboardingGate` redireciona quando `onboardingComplete=false`. `lib/moneyInput.ts` converte o texto digitado ("4.500,00", "4500", "-120,50") na string canônica por manipulação de texto, sem float. "4.50" = R$ 4,50 (milhar exige 3 dígitos).
 - **S4-01:** React 19.3, Vite 8, Tailwind 4 (`@tailwindcss/vite`), TanStack Query 5, React Router 8, Vitest 5 + Testing Library, ESLint 10 + typescript-eslint. **TypeScript fixado em ~6.0** (typescript-eslint exige < 6.1; o TS 7 ainda não tem lint) e **jsdom em ^29** (a 30+ exige Node 22.22.2; local é 22.22.1). Proxy do Vite: `/api` → `VITE_BACKEND_URL` (padrão :8080). `api/client.ts` converte ProblemDetail em `ApiError` (mensagem do backend ou fallback em PT por status, `fieldErrors`). 401 em rota autenticada → `clearSession` + logout automático; 401 em login/cadastro (`auth:false`) apenas mostra o erro. Token em memória + sessionStorage, com logout também na expiração. `lib/format.ts`: `Intl.NumberFormat('pt-BR')` recebendo a **string** decimal (decimal exato, sem float); o ESLint proíbe `parseFloat`. Backend: `CorsIT` cobre `CORS_ALLOWED_ORIGINS` (permitida → 200 com header; desconhecida → 403).
 
 ### Notas da Sprint 3
