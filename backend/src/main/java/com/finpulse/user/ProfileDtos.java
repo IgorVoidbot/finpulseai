@@ -24,6 +24,9 @@ public final class ProfileDtos {
             BigDecimal safetyFloor,
             BigDecimal safetyPercent,
             BigDecimal minContribution,
+            BigDecimal targetFixedIncome,
+            BigDecimal targetEquity,
+            BigDecimal targetReits,
             boolean onboardingComplete) {
     }
 
@@ -39,6 +42,10 @@ public final class ProfileDtos {
             @Min(3) @Max(12) Integer reserveMonths,
             @DecimalMin("0.00") @Digits(integer = 17, fraction = 2) BigDecimal safetyFloor,
             @DecimalMin("0.00") @DecimalMax("1.00") @Digits(integer = 1, fraction = 8) BigDecimal safetyPercent,
-            @DecimalMin("0.00") @Digits(integer = 17, fraction = 2) BigDecimal minContribution) {
+            @DecimalMin("0.00") @Digits(integer = 17, fraction = 2) BigDecimal minContribution,
+            // Alocação-alvo: informe as três (frações que somam 1) ou nenhuma.
+            @DecimalMin("0.00") @DecimalMax("1.00") @Digits(integer = 1, fraction = 8) BigDecimal targetFixedIncome,
+            @DecimalMin("0.00") @DecimalMax("1.00") @Digits(integer = 1, fraction = 8) BigDecimal targetEquity,
+            @DecimalMin("0.00") @DecimalMax("1.00") @Digits(integer = 1, fraction = 8) BigDecimal targetReits) {
     }
 }

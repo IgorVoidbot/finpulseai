@@ -44,4 +44,32 @@ class ProfileIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.errors.safetyPercent").exists())
                 .andExpect(jsonPath("$.errors.estimateMealsMonthly").exists());
     }
+
+    @Test
+    void targetAllocationDefaultsAndValidation() throws Exception {
+        String bearer = registerUser();
+        String base = "'netSalary':'3000','payday':5";
+        mvc.perform(put("/api/v1/profile").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content(json("{" + base + "}")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targetFixedIncome").value("0.60000000"))
+                .andExpect(jsonPath("$.targetEquity").value("0.25000000"))
+                .andExpect(jsonPath("$.targetReits").value("0.15000000"));
+
+        mvc.perform(put("/api/v1/profile").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content(json("{" + base
+                                + ",'targetFixedIncome':'0.5','targetEquity':'0.3','targetReits':'0.2'}")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targetEquity").value("0.30000000"));
+
+        mvc.perform(put("/api/v1/profile").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content(json("{" + base
+                                + ",'targetFixedIncome':'0.5','targetEquity':'0.3','targetReits':'0.3'}")))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("110%")));
+
+        mvc.perform(put("/api/v1/profile").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content(json("{" + base + ",'targetEquity':'1'}")))
+                .andExpect(status().isUnprocessableContent());
+    }
 }

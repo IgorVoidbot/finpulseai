@@ -48,6 +48,16 @@ public class FinancialProfile {
     @Column(name = "min_contribution", nullable = false, precision = 19, scale = 2)
     private BigDecimal minContribution = new BigDecimal("10.00");
 
+    /** Alocação-alvo por classe (frações que somam 1) — PRD §4.2 R2. */
+    @Column(name = "target_fixed_income", nullable = false, precision = 12, scale = 8)
+    private BigDecimal targetFixedIncome = new BigDecimal("0.60000000");
+
+    @Column(name = "target_equity", nullable = false, precision = 12, scale = 8)
+    private BigDecimal targetEquity = new BigDecimal("0.25000000");
+
+    @Column(name = "target_reits", nullable = false, precision = 12, scale = 8)
+    private BigDecimal targetReits = new BigDecimal("0.15000000");
+
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
@@ -146,5 +156,23 @@ public class FinancialProfile {
 
     public void setMinContribution(BigDecimal minContribution) {
         this.minContribution = minContribution;
+    }
+
+    public BigDecimal getTargetFixedIncome() {
+        return targetFixedIncome;
+    }
+
+    public BigDecimal getTargetEquity() {
+        return targetEquity;
+    }
+
+    public BigDecimal getTargetReits() {
+        return targetReits;
+    }
+
+    public void setTargetAllocation(BigDecimal fixedIncome, BigDecimal equity, BigDecimal reits) {
+        this.targetFixedIncome = fixedIncome;
+        this.targetEquity = equity;
+        this.targetReits = reits;
     }
 }

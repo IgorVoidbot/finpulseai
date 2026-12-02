@@ -5,11 +5,14 @@
 ## Estado atual
 
 - **Fase:** MVP
-- **Sprint atual:** Sprint 2 concluída → próxima: Sprint 3
-- **Última tarefa concluída:** S2-06 (`GET /api/v1/cashflow/safe-balance` com cache e invalidação)
-- **Próxima tarefa imediata:** S3-01, cliente BCB SGS (Selic 432, CDI 12, IPCA 433) com cache e fallback. Use o agente `backend-engineer`.
-- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 154 de unidade + 32 de integração (2026-12-02)
+- **Sprint atual:** Sprint 3 (em andamento)
+- **Última tarefa concluída:** S3-03 (V2: catálogo, carteira, aportes, market_snapshots, alocação-alvo no perfil)
+- **Próxima tarefa imediata:** S3-01 cliente BCB SGS (backend-engineer)
+- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 154 de unidade + 35 de integração (2026-12-02)
 - **Repositório:** `origin` = https://github.com/IgorVoidbot/finpulseai (branch `main`), um commit por tarefa.
+
+### Notas da Sprint 3
+- **S3-03:** V2 cria `asset_catalog` (18 ativos curados; `priority` define a escolha, nunca o preço), `portfolio_positions` (renda fixa sem quantidade, valor = custo), `contributions`/`contribution_items` e `market_snapshots` (PK kind+code, taxas em FRAÇÃO). O perfil ganhou a alocação-alvo (60/25/15 por padrão, as três frações precisam somar 1). Tickers sem sufixo F.
 
 ### Arquivos criados/modificados na Sprint 2
 - `shared/time/BankingCalendar.java`: feriados nacionais, Páscoa, `effectivePayday`, `nextPayday`, `previousPayday`
