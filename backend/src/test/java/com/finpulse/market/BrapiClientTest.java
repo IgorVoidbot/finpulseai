@@ -114,4 +114,30 @@ class BrapiClientTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> BrapiClient.normalizeTicker("PETR4/../x"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void batchRejectedFor4xxIsRetriedTickerByTickerToKeepAcceptedOnes() {
+        // Comportamento real da Brapi sem token: lote com ticker não liberado → 401 MISSING_TOKEN no lote inteiro.
+        BrapiClient c = client(null, 10);
+        String missingToken = "{\"error\":true,\"message\":\"Token não fornecido\",\"code\":\"MISSING_TOKEN\"}";
+        server.expect(requestTo("https://brapi.dev/api/quote/PETR4,BOVA11,VALE3"))
+                .andRespond(withStatus(HttpStatus.UNAUTHORIZED).body(missingToken).contentType(MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://brapi.dev/api/quote/PETR4"))
+                .andRespond(withSuccess(body("PETR4", "41.79"), MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://brapi.dev/api/quote/BOVA11"))
+                .andRespond(withStatus(HttpStatus.UNAUTHORIZED).body(missingToken).contentType(MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://brapi.dev/api/quote/VALE3"))
+                .andRespond(withSuccess(body("VALE3", "61.40"), MediaType.APPLICATION_JSON));
+
+        assertThat(c.fetch(List.of("PETR4", "BOVA11", "VALE3"))).containsOnlyKeys("PETR4", "VALE3");
+        assertThat(sleeps).isEmpty(); // 4xx definitivo não espera nem repete
+        server.verify();
+    }
+
+    @Test
+    void extractsBrapiErrorCodeWithoutLeakingBody() {
+        assertThat(BrapiClient.errorCode("{\"error\":true,\"code\":\"MISSING_TOKEN\"}")).isEqualTo("MISSING_TOKEN");
+        assertThat(BrapiClient.errorCode("<html>erro</html>")).isEqualTo("sem código");
+        assertThat(BrapiClient.errorCode(null)).isEqualTo("sem código");
+    }
 }

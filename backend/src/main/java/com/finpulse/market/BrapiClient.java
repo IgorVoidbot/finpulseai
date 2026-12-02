@@ -28,6 +28,8 @@ import org.springframework.web.client.RestClientException;
 public class BrapiClient {
 
     /** Ticker do mercado fracionário (ex.: PETR4F): a cotação é a mesma do lote padrão (PETR4). */
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BrapiClient.class);
+    private static final Pattern ERROR_CODE = Pattern.compile("\"code\"\\s*:\\s*\"([A-Z_]{1,40})\"");
     private static final Pattern VALID = Pattern.compile("^[A-Z0-9]{4,12}$");
     private static final Pattern FRACTIONAL = Pattern.compile("^([A-Z]{4}\\d{1,2})F$");
 
@@ -89,28 +91,44 @@ public class BrapiClient {
         Map<String, RawQuote> out = new LinkedHashMap<>();
         for (int i = 0; i < all.size(); i += batchSize) {
             List<String> batch = all.subList(i, Math.min(i + batchSize, all.size()));
-            Response response = fetchBatchWithRetry(batch);
-            if (response == null || response.results() == null) {
-                continue;
-            }
-            for (Result r : response.results()) {
-                if (r.symbol() == null || r.regularMarketPrice() == null || r.regularMarketPrice().signum() <= 0) {
-                    continue;
+            Attempt attempt = fetchBatchWithRetry(batch);
+            if (attempt.clientError() && batch.size() > 1) {
+                // Um ticker recusado (ex.: sem token só alguns são liberados) derruba o lote inteiro na Brapi:
+                // refaz um a um para não perder os que seriam aceitos.
+                for (String single : batch) {
+                    collect(fetchBatchWithRetry(List.of(single)).response(), List.of(single), out);
                 }
-                String symbol = normalizeTicker(r.symbol());
-                if (batch.contains(symbol)) {
-                    out.put(symbol, new RawQuote(symbol, r.regularMarketPrice(), r.regularMarketTime()));
-                }
+            } else {
+                collect(attempt.response(), batch, out);
             }
         }
         return out;
     }
 
-    private Response fetchBatchWithRetry(List<String> batch) {
+    private static void collect(Response response, List<String> batch, Map<String, RawQuote> out) {
+        if (response == null || response.results() == null) {
+            return;
+        }
+        for (Result r : response.results()) {
+            if (r.symbol() == null || r.regularMarketPrice() == null || r.regularMarketPrice().signum() <= 0) {
+                continue;
+            }
+            String symbol = normalizeTicker(r.symbol());
+            if (batch.contains(symbol)) {
+                out.put(symbol, new RawQuote(symbol, r.regularMarketPrice(), r.regularMarketTime()));
+            }
+        }
+    }
+
+    /** Resultado de uma tentativa: resposta (ou null) e se falhou com 4xx definitivo. */
+    private record Attempt(Response response, boolean clientError) {
+    }
+
+    private Attempt fetchBatchWithRetry(List<String> batch) {
         String path = String.join(",", batch);
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
-                return http.get()
+                return new Attempt(http.get()
                         // Vírgula literal (variáveis de template a codificariam como %2C); tickers já validados.
                         .uri(u -> u.path("/api/quote/" + path).build())
                         .headers(h -> {
@@ -119,25 +137,37 @@ public class BrapiClient {
                             }
                         })
                         .retrieve()
-                        .body(Response.class);
+                        .body(Response.class), false);
             } catch (HttpServerErrorException | ResourceAccessException e) {
                 // transitório: tenta de novo
             } catch (HttpClientErrorException e) {
                 if (e.getStatusCode().value() != 429) {
-                    return null; // 4xx definitivo (ticker inexistente, token inválido): não adianta repetir
+                    // 4xx definitivo (ticker inexistente, falta de token): não adianta repetir. Loga o motivo
+                    // (código da Brapi, nunca o token) para quem opera o sistema.
+                    log.warn("Brapi recusou {} ticker(s) com HTTP {} ({})", batch.size(), e.getStatusCode().value(),
+                            errorCode(e.getResponseBodyAsString()));
+                    return new Attempt(null, true);
                 }
             } catch (RestClientException e) {
-                return null; // corpo inesperado
+                log.warn("Brapi respondeu em formato inesperado: {}", e.getClass().getSimpleName());
+                return new Attempt(null, false);
             }
             if (attempt < maxAttempts) {
                 try {
                     sleeper.sleep(backoff.multipliedBy(1L << (attempt - 1)));
                 } catch (InterruptedException ie) {
                     Thread.currentThread().interrupt();
-                    return null;
+                    return new Attempt(null, false);
                 }
             }
         }
-        return null;
+        log.warn("Brapi indisponível após {} tentativa(s) para {} ticker(s)", maxAttempts, batch.size());
+        return new Attempt(null, false);
+    }
+
+    /** Extrai o campo "code" do corpo de erro da Brapi (ex.: MISSING_TOKEN), sem depender de JSON válido. */
+    static String errorCode(String body) {
+        var m = ERROR_CODE.matcher(body == null ? "" : body);
+        return m.find() ? m.group(1) : "sem código";
     }
 }

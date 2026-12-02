@@ -20,7 +20,7 @@ Analisador de fluxo de caixa que calcula o **Saldo Livre Real** (quanto dá para
 
 O Maven não precisa estar instalado: use o wrapper `./mvnw`.
 
-Dados de mercado: Banco Central (SGS, sem token) e [Brapi](https://brapi.dev) (defina `BRAPI_TOKEN` no `.env`; no plano gratuito pode ser preciso `BRAPI_BATCH_SIZE=1`).
+Dados de mercado: Banco Central (SGS, sem token) e [Brapi](https://brapi.dev). **Defina `BRAPI_TOKEN` no `.env`** (chave gratuita): sem token, a Brapi só cota PETR4, MGLU3, VALE3 e ITUB4, e os outros ativos ficam fora do plano (o app avisa).
 
 ## Rodando
 
