@@ -1,6 +1,7 @@
 package com.finpulse.shared.error;
 
 import com.finpulse.ingestion.StatementParseException;
+import com.finpulse.market.MarketDataUnavailableException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -44,6 +45,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             pd.setProperty("line", ex.lineNumber());
         }
         return pd;
+    }
+
+    @ExceptionHandler(MarketDataUnavailableException.class)
+    ProblemDetail handleMarketUnavailable(MarketDataUnavailableException ex) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "Dados de mercado indisponíveis",
+                "Não foi possível obter dados de mercado agora. Tente novamente em alguns minutos.");
     }
 
     @ExceptionHandler(BadCredentialsException.class)

@@ -35,6 +35,21 @@ finpulse:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
   import:
     max-rows: 10000
+  market:
+    bcb:
+      base-url: https://api.bcb.gov.br
+      connect-timeout: 3s
+      read-timeout: 5s
+      cache-ttl: 24h
+    brapi:
+      base-url: https://brapi.dev
+      token: ${BRAPI_TOKEN:}
+      batch-size: ${BRAPI_BATCH_SIZE:10}
+      max-attempts: 3
+      backoff: 300ms
+      connect-timeout: 3s
+      read-timeout: 5s
+      cache-ttl: 15m
 
 management:
   endpoints:

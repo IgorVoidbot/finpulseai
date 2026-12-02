@@ -35,7 +35,7 @@ Checklist executável. Regras:
 
 ## Sprint 3 — [INOVAÇÃO 2 e 3] Mercado, Alocador e Simulador
 
-- [ ] **S3-01** Cliente BCB SGS (Selic 432, CDI 12, IPCA 433) com cache de 24h e *fallback* para o último valor conhecido persistido.
+- [x] **S3-01** Cliente BCB SGS (Selic 432, CDI 12, IPCA 433) com cache de 24h e *fallback* para o último valor conhecido persistido.
 - [ ] **S3-02** Cliente Brapi (cotações) com cache de 15 min, timeout, *retry* com *backoff* e *fallback* para o último preço persistido (com flag `stale`).
 - [x] **S3-03** `V2__portfolio_and_catalog.sql`: `asset_catalog` (classe, setor, ticker, liquidez) pré-populado, `portfolio_positions`, `contributions`, `market_snapshots`.
 - [ ] **S3-04** `RiskFirstAllocator` puro (PRD §4.2, regras R0 a R5) + testes, incluindo testes de propriedade das invariantes (conservação, teto setorial, trava de reserva).
