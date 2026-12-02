@@ -89,6 +89,12 @@ public final class SafeToInvestEngine {
         BigDecimal invoicesTotal = Money.ZERO;
         for (CardInvoice inv : invoices) {
             invoicesTotal = invoicesTotal.add(inv.pending());
+            if (inv.open()) {
+                warnings.add(new Warning(WarningCode.OPEN_INVOICE,
+                        "A fatura de \"" + inv.cardName() + "\" (vence em " + inv.dueDate().format(BR_DATE)
+                                + ") ainda está aberta: novas compras no crédito reduzem este Saldo Livre.",
+                        inv.pending()));
+            }
             if (inv.overdue()) {
                 warnings.add(new Warning(WarningCode.OVERDUE_INVOICE,
                         "A fatura de \"" + inv.cardName() + "\" venceu em " + inv.dueDate().format(BR_DATE)

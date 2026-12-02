@@ -350,6 +350,79 @@ class SafeToInvestEngineTest {
     }
 
     @Test
+    void twoCardsOnlyTheOneDueBeforePaydayCounts() {
+        Scenario s = new Scenario();
+        UUID secondId = UUID.randomUUID();
+        // Cartão A: fecha 03, vence 10 → fatura de março (vence 10/03) entra.
+        // Cartão B: fecha 01, vence 08 → fatura de abril (vence 08/04) fica depois do salário de 02/04 e não entra.
+        s.cards.add(CARD);
+        s.cards.add(new CardAccount(secondId, "Cartão B", 1, 8));
+        s.txs.add(cardSpend("2026-02-20", "400.00", TransactionCategory.SHOPPING, "LOJA A"));
+        s.txs.add(new Tx(secondId, AccountType.CREDIT_CARD, LocalDate.of(2026, 3, 5), new BigDecimal("-700.00"),
+                TransactionCategory.SHOPPING, "LOJA B"));
+        SafeBalanceBreakdown b = run(s);
+
+        assertThat(b.invoices()).singleElement().satisfies(i -> {
+            assertThat(i.cardName()).isEqualTo("Cartão");
+            assertThat(i.dueDate()).isEqualTo(LocalDate.of(2026, 3, 10));
+        });
+        assertThat(b.invoicesTotal()).isEqualByComparingTo("400.00");
+
+        // Com salário no dia 10 (ciclo 10/03 → 10/04), a fatura de B (vence 08/04) também entra. A fatura de A
+        // (vence 10/03 = início do ciclo) continua no ciclo, não paga em 11/03 → vencida, conta e gera aviso.
+        s.payday = 10;
+        s.today = LocalDate.of(2026, 3, 11);
+        SafeBalanceBreakdown later = run(s);
+        assertThat(later.invoices()).extracting(CardInvoiceCalculator.CardInvoice::cardName)
+                .containsExactly("Cartão", "Cartão B");
+        assertThat(later.invoices().get(0).overdue()).isTrue();
+        assertThat(later.invoices().get(1).open()).isTrue();
+        assertThat(later.invoicesTotal()).isEqualByComparingTo("1100.00");
+        assertThat(codes(later)).contains(WarningCode.OVERDUE_INVOICE, WarningCode.OPEN_INVOICE);
+    }
+
+    @Test
+    void negativeBalanceShowsRealDeductionsAndFullDeficit() {
+        Scenario s = fullScenario();
+        s.balance = new BigDecimal("-200.00"); // cheque especial
+        SafeBalanceBreakdown b = run(s);
+
+        // As deduções continuam visíveis com o valor real; só o resultado é limitado a zero.
+        assertThat(b.availableBalance()).isEqualByComparingTo("-200.00");
+        assertThat(b.totalCommitments()).isEqualByComparingTo("2234.10");
+        assertThat(b.safeToInvest()).isEqualByComparingTo("0.00");
+        assertThat(b.warnings()).filteredOn(w -> w.code() == WarningCode.COMMITMENTS_EXCEED_BALANCE)
+                .singleElement()
+                .satisfies(w -> assertThat(w.amount()).isEqualByComparingTo("2434.10")); // 2234,10 + 200,00
+    }
+
+    @Test
+    void openInvoiceIsWarnedClosedIsNot() {
+        Scenario s = new Scenario();
+        s.cards.add(CARD);
+        s.payday = 15;                         // salário 15/04 (quarta)
+        s.today = LocalDate.of(2026, 3, 20);
+        s.txs.add(cardSpend("2026-03-01", "250.00", TransactionCategory.SHOPPING, "LOJA")); // fatura de março, paga
+        s.txs.add(new Tx(CARD_ID, AccountType.CREDIT_CARD, LocalDate.of(2026, 3, 9), new BigDecimal("250.00"),
+                TransactionCategory.CREDIT_CARD_PAYMENT, "PAGAMENTO RECEBIDO"));
+        s.txs.add(cardSpend("2026-03-12", "180.00", TransactionCategory.SHOPPING, "LOJA")); // fatura de abril, aberta
+        SafeBalanceBreakdown b = run(s);
+
+        assertThat(b.invoices()).singleElement().satisfies(i -> {
+            assertThat(i.open()).isTrue();
+            assertThat(i.dueDate()).isEqualTo(LocalDate.of(2026, 4, 10));
+        });
+        assertThat(b.warnings()).filteredOn(w -> w.code() == WarningCode.OPEN_INVOICE).singleElement()
+                .satisfies(w -> {
+                    assertThat(w.amount()).isEqualByComparingTo("180.00");
+                    assertThat(w.message()).contains("ainda está aberta").contains("10/04/2026");
+                });
+
+        // Fatura já fechada (cenário completo, fechou em 03/03): sem aviso de fatura aberta.
+        assertThat(codes(run(fullScenario()))).doesNotContain(WarningCode.OPEN_INVOICE);
+    }
+
+    @Test
     void validatesInput() {
         Scenario s = new Scenario();
         s.payday = 0;

@@ -68,6 +68,8 @@ public record SafeBalanceBreakdown(
         MISSING_ESTIMATE,
         OVERDUE_BILL,
         OVERDUE_INVOICE,
+        /** Fatura ainda aberta: novas compras no crédito aumentam F e reduzem o Saldo Livre. */
+        OPEN_INVOICE,
         COMMITMENTS_EXCEED_BALANCE
     }
 }

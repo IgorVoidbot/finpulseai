@@ -94,6 +94,28 @@ class BankingCalendarTest {
         assertThat(BankingCalendar.clampToMonth(YearMonth.of(2026, 1), 31)).isEqualTo(LocalDate.of(2026, 1, 31));
     }
 
+    /**
+     * Propriedade: para qualquer dia de 2024 a 2032 e qualquer dia de salário, o próximo salário é estritamente
+     * futuro (D ≥ 1, nunca zero) e no dia efetivo do salário o horizonte já é o ciclo seguinte (D ≥ 24).
+     */
+    @Test
+    void daysRemainingIsNeverZeroAndPaydayPointsToNextCycle() {
+        for (LocalDate today = LocalDate.of(2024, 1, 1); today.isBefore(LocalDate.of(2033, 1, 1));
+                today = today.plusDays(1)) {
+            for (int payday = 1; payday <= 31; payday++) {
+                LocalDate next = cal.nextPayday(today, payday);
+                LocalDate previous = cal.previousPayday(today, payday);
+                long days = java.time.temporal.ChronoUnit.DAYS.between(today, next);
+                assertThat(days).as("today=%s payday=%d", today, payday).isBetween(1L, 35L);
+                assertThat(previous).isBeforeOrEqualTo(today);
+                assertThat(cal.isBusinessDay(next)).isTrue();
+                if (previous.equals(today)) {
+                    assertThat(days).as("dia do salário %s payday=%d", today, payday).isGreaterThanOrEqualTo(24L);
+                }
+            }
+        }
+    }
+
     @Test
     void rejectsInvalidPayday() {
         assertThatThrownBy(() -> cal.nextPayday(LocalDate.of(2026, 1, 1), 0))

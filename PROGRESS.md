@@ -8,7 +8,7 @@
 - **Sprint atual:** Sprint 2 concluída → próxima: Sprint 3
 - **Última tarefa concluída:** S2-06 (`GET /api/v1/cashflow/safe-balance` com cache e invalidação)
 - **Próxima tarefa imediata:** S3-01, cliente BCB SGS (Selic 432, CDI 12, IPCA 433) com cache e fallback. Use o agente `backend-engineer`.
-- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 145 de unidade + 32 de integração (2026-12-02)
+- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 154 de unidade + 32 de integração (2026-12-02)
 - **Repositório:** `origin` = https://github.com/IgorVoidbot/finpulseai (branch `main`), um commit por tarefa.
 
 ### Arquivos criados/modificados na Sprint 2
@@ -23,7 +23,7 @@
 ### Notas técnicas / decisões
 - **Fórmula e regras finas:** PRD §4.1 e as novas linhas do §11 (vencidos contam, compra no dia do fechamento vai para a fatura seguinte, fonte única de pagamento, média arredondada antes de × D).
 - **Ciclo:** `cycleStart = previousPayday(hoje)` e `nextPayday` é estritamente depois de hoje (no dia do salário, o próximo é o do mês seguinte).
-- **Cache:** chave = userId, valor = (data, resultado). Expira em 15 min, ou na virada do dia, ou com `FinancialDataChanged` após o commit (`@TransactionalEventListener(fallbackExecution = true)`). **Toda nova escrita que afete o cálculo deve publicar esse evento.**
+- **Cache:** chave = userId, valor = (data, resultado). Só é servido se a data for igual a hoje (virada da meia-noite) e expira em 15 min. Invalidação por `FinancialDataChanged` em `AFTER_COMMIT`. Uma **geração por usuário** impede que um GET iniciado antes do commit regrave o valor antigo (`asMap().compute`). Testado em `CashflowServiceTest`. **Toda nova escrita que afete o cálculo deve publicar esse evento.**
 - **Janela de transações** carregada para o motor: 150 dias (médias de 30 dias + faturas "absorvedoras" de pagamentos atrasados).
 - **Essenciais:** `TransactionCategory.isEssentialByDefault()` (GROCERIES, MEALS, TRANSPORT, HEALTH). A personalização pelo usuário ainda não existe (fica para o backlog).
 - **API:** `SafeBalanceBreakdown` é devolvido direto (record imutável do motor, sem entidade JPA). Valores monetários saem como string.
@@ -36,3 +36,4 @@
 | :--- | :--- | :--- | :--- |
 | 2026-12-02 | Claude Code (Opus 5.5) | PRD v2, agentes, S1-01 a S1-07 | `./mvnw verify` verde (109 testes) |
 | 2026-12-02 | Claude Code (Opus 5.5) | S2-01 a S2-06 | `./mvnw verify` verde (177 testes) |
+| 2026-12-02 | Claude Code (Opus 5.5) | Revisão pós-S2: aviso OPEN_INVOICE, corrida no cache, bordas extras | `./mvnw verify` verde (186 testes) |

@@ -35,14 +35,27 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Monta o snapshot do usuário, executa o {@link SafeToInvestEngine} e mantém um cache por usuário
- * invalidado após o commit de qualquer escrita que afete o cálculo ({@link FinancialDataChanged}).
+ * Monta o snapshot do usuário, executa o {@link SafeToInvestEngine} e mantém um cache por usuário.
+ *
+ * <p>Regras do cache:
+ * <ul>
+ *   <li><b>Virada do dia:</b> cada entrada guarda a data de referência e só é servida se ela for igual a hoje
+ *       (D muda à meia-noite mesmo sem nenhuma escrita). Além disso, expira em 15 minutos.</li>
+ *   <li><b>Invalidação após o commit:</b> {@link FinancialDataChanged} é tratado em
+ *       {@link TransactionPhase#AFTER_COMMIT}, nunca no meio da transação de escrita.</li>
+ *   <li><b>Corrida leitura × escrita:</b> um GET que leu o banco antes do commit poderia gravar o resultado
+ *       antigo depois da invalidação. Cada invalidação incrementa uma geração por usuário; o GET só grava se a
+ *       geração não mudou desde antes da leitura (checagem atômica via {@code asMap().compute}).</li>
+ * </ul>
  */
 @Service
 public class CashflowService {
@@ -63,6 +76,8 @@ public class CashflowService {
             .expireAfterWrite(Duration.ofMinutes(15))
             .maximumSize(10_000)
             .build();
+    /** Geração de invalidação por usuário (ver javadoc da classe). Cresce 1 entrada (UUID + long) por usuário. */
+    private final ConcurrentHashMap<UUID, AtomicLong> generations = new ConcurrentHashMap<>();
 
     public CashflowService(FinancialProfileRepository profiles, AccountRepository accounts,
             RecurringBillRepository bills, TransactionRepository transactions, BankingCalendar calendar,
@@ -82,14 +97,26 @@ public class CashflowService {
         if (cached != null && cached.day().equals(today)) {
             return cached.value();
         }
+        long generationBefore = generation(userId).get();
         SafeBalanceBreakdown result = engine.calculate(snapshot(userId, today));
-        cache.put(userId, new Cached(today, result));
+        Cached fresh = new Cached(today, result);
+        cache.asMap().compute(userId,
+                (id, current) -> generation(id).get() == generationBefore ? fresh : current);
         return result;
     }
 
-    @TransactionalEventListener(fallbackExecution = true)
+    /**
+     * Invalida o cache do usuário depois do commit. {@code fallbackExecution} cobre publicações feitas fora de
+     * transação (ex.: testes ou serviços futuros), que são tratadas na hora.
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     void onFinancialDataChanged(FinancialDataChanged event) {
+        generation(event.userId()).incrementAndGet();
         cache.invalidate(event.userId());
+    }
+
+    private AtomicLong generation(UUID userId) {
+        return generations.computeIfAbsent(userId, id -> new AtomicLong());
     }
 
     private SafeToInvestInput snapshot(UUID userId, LocalDate today) {
