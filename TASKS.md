@@ -39,7 +39,7 @@ Checklist executável. Regras:
 - [x] **S3-02** Cliente Brapi (cotações) com cache de 15 min, timeout, *retry* com *backoff* e *fallback* para o último preço persistido (com flag `stale`).
 - [x] **S3-03** `V2__portfolio_and_catalog.sql`: `asset_catalog` (classe, setor, ticker, liquidez) pré-populado, `portfolio_positions`, `contributions`, `market_snapshots`.
 - [x] **S3-04** `RiskFirstAllocator` puro (PRD §4.2, regras R0 a R5) + testes, incluindo testes de propriedade das invariantes (conservação, teto setorial, trava de reserva).
-- [ ] **S3-05** `CompoundSimulator` puro (PRD §4.3): IR regressivo por aporte, cenários de renda variável, poupança, nominal vs. real + testes com valores conferidos à mão.
+- [x] **S3-05** `CompoundSimulator` puro (PRD §4.3): IR regressivo por aporte, cenários de renda variável, poupança, nominal vs. real + testes com valores conferidos à mão.
 - [ ] **S3-06** `GET /plan/today` (orquestração) e `POST /contributions` (atualiza posições e saldo da reserva).
 
 ## Sprint 4 — Frontend MVP

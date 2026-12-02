@@ -44,4 +44,19 @@ class MoneyTest {
     void zeroHasMonetaryScale() {
         assertThat(Money.ZERO.toPlainString()).isEqualTo("0.00");
     }
+
+    @Test
+    void nthRootGivesEquivalentMonthlyRate() {
+        // 12% a.a. → (1,12)^(1/12) − 1 = 0,9488792934583...% a.m.
+        BigDecimal monthly = Money.nthRoot(new BigDecimal("1.12"), 12).subtract(BigDecimal.ONE);
+        assertThat(monthly.setScale(12, java.math.RoundingMode.HALF_EVEN)).isEqualByComparingTo("0.009488792935");
+        // Volta: (1 + mensal)^12 = 1,12
+        assertThat(BigDecimal.ONE.add(monthly).pow(12, Money.MC).setScale(20, java.math.RoundingMode.HALF_EVEN))
+                .isEqualByComparingTo("1.12");
+        assertThat(Money.nthRoot(new BigDecimal("1024"), 10).setScale(20, java.math.RoundingMode.HALF_EVEN))
+                .isEqualByComparingTo("2");
+        assertThat(Money.nthRoot(BigDecimal.ZERO, 12)).isEqualByComparingTo("0");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> Money.nthRoot(new BigDecimal("-1"), 2))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

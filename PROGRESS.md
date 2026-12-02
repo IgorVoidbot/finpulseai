@@ -6,12 +6,13 @@
 
 - **Fase:** MVP
 - **Sprint atual:** Sprint 3 (em andamento)
-- **Última tarefa concluída:** S3-04 (RiskFirstAllocator)
-- **Próxima tarefa imediata:** S3-05 CompoundSimulator (finance-engine-specialist)
-- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 186 de unidade + 35 de integração (2026-12-02)
+- **Última tarefa concluída:** S3-05 (CompoundSimulator + Money.nthRoot)
+- **Próxima tarefa imediata:** S3-06 GET /plan/today e POST /contributions (backend-engineer)
+- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 202 de unidade + 35 de integração (2026-12-02)
 - **Repositório:** `origin` = https://github.com/IgorVoidbot/finpulseai (branch `main`), um commit por tarefa.
 
 ### Notas da Sprint 3
+- **S3-05:** `engine/projection/CompoundSimulator` (Java puro). Aportes no início do mês. **IR regressivo lote a lote**, pelos dias corridos de cada aporte até o resgate, só sobre o lucro. CDI: diária = (1+CDI)^(1/252) − 1, × %CDI, mensal = (1+d)^21 − 1. **Poupança** com gatilho de Selic ≤ 8,5% (inclusive) → 70% da Selic mensalizada; acima disso, 0,5% a.m. (+TR = 0). **Fisher** tanto para deflacionar quanto para converter cenários reais em nominais. Renda variável em 3 cenários, antes de impostos. `Money.nthRoot` (Newton em DECIMAL128) substitui `Math.pow`. Valores esperados vêm de uma implementação independente em Python: `backend/src/test/resources/reference/compound_simulator_reference.py`.
 - **S3-04:** `engine/allocation/RiskFirstAllocator` (Java puro) aplica as regras R0 a R5 (PRD §4.2 revisado). **Regra de resíduo explícita:** classes truncadas com ROUND_DOWN e todo resíduo/troco vai para `leftover`, então a conservação fecha por construção. O teto setorial é uma regra de convergência (ver PRD §11). O teste de propriedade (3.000 cenários, seed fixa) pegou dois bugs com teto = 100% (divisão por 1 − teto e setor a 100% bloqueado): teto ≥ 1 agora significa sem teto. A escolha é por setor, depois prioridade, depois ticker, **nunca por preço** (há teste para isso). `AssetClass` (enum de `portfolio`) é usado pelo motor: é um enum puro.
 - **S3-02:** `BrapiClient` faz consulta em lote (`BRAPI_BATCH_SIZE`, padrão 10; o plano gratuito pode exigir 1), envia `BRAPI_TOKEN` no header `Authorization: Bearer` (nunca na URL) e remove o sufixo F (PETR4F → PETR4). Tickers validados como `[A-Z0-9]{4,12}`; a vírgula do lote vai literal (o teste pegou o `%2C` da variável de template). Retry exponencial (300 ms, 600 ms) em 5xx, 429 e falha de rede; 4xx definitivo não repete. `QuoteService`: cache de 15 min por ticker, preço normalizado HALF_EVEN para centavos, fallback para o snapshot com `stale=true`, e ticker sem dado algum fica de fora (o alocador ignora). **Só passe ativos cotados (ETF, STOCK, FII)**: tickers como TESOURO-SELIC são rejeitados.
 - **S3-01:** `BcbSgsClient` sempre envia `dataInicial`/`dataFinal` (Selic e CDI: últimos 15 dias; IPCA: desde o 1º dia de 15 meses atrás). Unidades em `IndicatorMath`: Selic 432 % a.a. → fração; CDI 12 % a.d. → (1+d)^252 − 1; IPCA 433 % a.m. → produto dos 12 últimos meses − 1. `IndicatorService`: cache de 24h só quando tudo veio da fonte. Se a fonte falha, usa o snapshot com `stale=true`. **Sem fonte e sem snapshot → 503; nunca inventa taxa.** Testes HTTP com `MockRestServiceServer`.

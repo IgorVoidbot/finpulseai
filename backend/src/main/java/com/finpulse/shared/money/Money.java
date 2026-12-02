@@ -48,4 +48,37 @@ public final class Money {
     public static boolean isNegative(BigDecimal value) {
         return value.signum() < 0;
     }
+
+    private static final BigDecimal ROOT_TOLERANCE = new BigDecimal("1E-30");
+
+    /**
+     * Raiz n-ésima por Newton em {@link #MC} (sem {@code Math.pow}/double). Usada para taxas equivalentes,
+     * ex.: mensal = nthRoot(1 + anual, 12) − 1.
+     *
+     * @throws IllegalArgumentException para x &lt; 0 ou n &lt; 1
+     */
+    public static BigDecimal nthRoot(BigDecimal x, int n) {
+        if (n < 1) {
+            throw new IllegalArgumentException("n deve ser ≥ 1");
+        }
+        if (x.signum() < 0) {
+            throw new IllegalArgumentException("raiz de número negativo");
+        }
+        if (x.signum() == 0 || n == 1) {
+            return x;
+        }
+        BigDecimal nBig = BigDecimal.valueOf(n);
+        BigDecimal nMinus1 = BigDecimal.valueOf(n - 1L);
+        // Chute inicial: 1 + (x − 1)/n (taxas ficam perto de 1); para x grande, x/n.
+        BigDecimal y = x.compareTo(BigDecimal.TEN) > 0 ? x.divide(nBig, MC)
+                : BigDecimal.ONE.add(x.subtract(BigDecimal.ONE).divide(nBig, MC));
+        for (int i = 0; i < 200; i++) {
+            BigDecimal next = nMinus1.multiply(y, MC).add(x.divide(y.pow(n - 1, MC), MC), MC).divide(nBig, MC);
+            if (next.subtract(y).abs().compareTo(ROOT_TOLERANCE) < 0) {
+                return next;
+            }
+            y = next;
+        }
+        return y;
+    }
 }
