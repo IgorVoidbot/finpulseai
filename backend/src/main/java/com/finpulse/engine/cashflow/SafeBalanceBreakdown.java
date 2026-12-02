@@ -1,0 +1,73 @@
+package com.finpulse.engine.cashflow;
+
+import com.finpulse.engine.cashflow.BillReconciler.PendingBill;
+import com.finpulse.engine.cashflow.CardInvoiceCalculator.CardInvoice;
+import com.finpulse.transaction.TransactionCategory;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Resultado auditável do motor de Saldo Livre: cada termo da fórmula com as parcelas que o compõem.
+ * Todos os valores monetários têm escala 2, e cada total é a soma exata das parcelas exibidas.
+ *
+ * <pre>safeToInvest = max(0, availableBalance − (invoicesTotal + billsTotal + essentialTotal + safetyMargin))</pre>
+ */
+public record SafeBalanceBreakdown(
+        LocalDate today,
+        LocalDate nextPayday,
+        LocalDate cycleStart,
+        int daysRemaining,
+        BigDecimal availableBalance,
+        List<BalanceItem> balances,
+        BigDecimal invoicesTotal,
+        List<CardInvoice> invoices,
+        BigDecimal billsTotal,
+        List<PendingBill> bills,
+        BigDecimal essentialTotal,
+        List<EssentialItem> essentials,
+        BigDecimal safetyMargin,
+        SafetyMarginBasis safetyMarginBasis,
+        BigDecimal totalCommitments,
+        BigDecimal safeToInvest,
+        List<Warning> warnings) {
+
+    public record BalanceItem(UUID accountId, String name, BigDecimal balance, LocalDate balanceAsOf) {
+    }
+
+    /**
+     * Projeção de uma categoria essencial: {@code projected = dailyAverage × days} (média já arredondada para
+     * centavos, para que a conta seja reproduzível pelo usuário).
+     */
+    public record EssentialItem(TransactionCategory category, BigDecimal dailyAverage, int days,
+            BigDecimal projected, AverageBasis basis) {
+    }
+
+    public enum AverageBasis {
+        /** Últimos 30 dias de histórico. */
+        HISTORY,
+        /** Entre 14 e 29 dias de histórico: média sobre os dias disponíveis. */
+        PARTIAL_HISTORY,
+        /** Menos de 14 dias de histórico: estimativa mensal do onboarding / 30. */
+        ESTIMATE,
+        /** Sem histórico suficiente e sem estimativa: projeção zero (gera aviso). */
+        NO_DATA
+    }
+
+    public enum SafetyMarginBasis { FLOOR, PERCENT }
+
+    public record Warning(WarningCode code, String message, BigDecimal amount) {
+    }
+
+    public enum WarningCode {
+        NO_CHECKING_ACCOUNT,
+        STALE_BALANCE,
+        SHORT_HISTORY,
+        PARTIAL_HISTORY,
+        MISSING_ESTIMATE,
+        OVERDUE_BILL,
+        OVERDUE_INVOICE,
+        COMMITMENTS_EXCEED_BALANCE
+    }
+}

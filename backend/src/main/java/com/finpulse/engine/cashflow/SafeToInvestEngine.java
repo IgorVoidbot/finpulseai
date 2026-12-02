@@ -1,0 +1,219 @@
+package com.finpulse.engine.cashflow;
+
+import com.finpulse.engine.cashflow.BillReconciler.PendingBill;
+import com.finpulse.engine.cashflow.CardInvoiceCalculator.CardInvoice;
+import com.finpulse.engine.cashflow.CashflowModel.CheckingAccount;
+import com.finpulse.engine.cashflow.CashflowModel.Tx;
+import com.finpulse.engine.cashflow.SafeBalanceBreakdown.AverageBasis;
+import com.finpulse.engine.cashflow.SafeBalanceBreakdown.BalanceItem;
+import com.finpulse.engine.cashflow.SafeBalanceBreakdown.EssentialItem;
+import com.finpulse.engine.cashflow.SafeBalanceBreakdown.SafetyMarginBasis;
+import com.finpulse.engine.cashflow.SafeBalanceBreakdown.Warning;
+import com.finpulse.engine.cashflow.SafeBalanceBreakdown.WarningCode;
+import com.finpulse.shared.money.Money;
+import com.finpulse.shared.time.BankingCalendar;
+import com.finpulse.transaction.TransactionCategory;
+import java.math.BigDecimal;
+import java.text.NumberFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * [INOVAÇÃO 1] Motor de Saldo Livre Real (PRD §4.1). Java puro, determinístico e sem efeitos colaterais.
+ *
+ * <pre>
+ * SafeToInvest = max(0, S − (F + C + V + B))
+ *   S = Σ saldos CHECKING
+ *   F = faturas com vencimento em [início do ciclo, próximo salário] ainda não pagas
+ *   C = contas fixas (fora do cartão) com vencimento no mesmo intervalo ainda não pagas
+ *   V = Σ média diária da categoria essencial × D
+ *   B = max(piso, p × (F + C + V))
+ *   D = dias de hoje (exclusivo) até o próximo salário efetivo (inclusivo)
+ * </pre>
+ */
+public final class SafeToInvestEngine {
+
+    static final int FULL_HISTORY_DAYS = 30;
+    static final int MIN_HISTORY_DAYS = 14;
+    static final int STALE_BALANCE_DAYS = 3;
+    private static final BigDecimal THIRTY = BigDecimal.valueOf(30);
+    private static final DateTimeFormatter BR_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+    private final BankingCalendar calendar;
+    private final BillReconciler billReconciler;
+    private final CardInvoiceCalculator invoiceCalculator;
+
+    public SafeToInvestEngine(BankingCalendar calendar, BillReconciler billReconciler,
+            CardInvoiceCalculator invoiceCalculator) {
+        this.calendar = calendar;
+        this.billReconciler = billReconciler;
+        this.invoiceCalculator = invoiceCalculator;
+    }
+
+    public SafeToInvestEngine() {
+        this(new BankingCalendar(), new BillReconciler(), new CardInvoiceCalculator());
+    }
+
+    public SafeBalanceBreakdown calculate(SafeToInvestInput in) {
+        LocalDate today = in.today();
+        LocalDate nextPayday = calendar.nextPayday(today, in.payday());
+        LocalDate cycleStart = calendar.previousPayday(today, in.payday());
+        int days = Math.toIntExact(ChronoUnit.DAYS.between(today, nextPayday));
+        List<Warning> warnings = new ArrayList<>();
+
+        // S — saldo disponível
+        List<BalanceItem> balances = new ArrayList<>();
+        BigDecimal available = Money.ZERO;
+        for (CheckingAccount acc : in.checkingAccounts()) {
+            BigDecimal balance = Money.normalize(acc.balance());
+            balances.add(new BalanceItem(acc.id(), acc.name(), balance, acc.balanceAsOf()));
+            available = available.add(balance);
+            if (acc.balanceAsOf().isBefore(today.minusDays(STALE_BALANCE_DAYS))) {
+                warnings.add(new Warning(WarningCode.STALE_BALANCE,
+                        "O saldo de \"" + acc.name() + "\" não é atualizado desde "
+                                + acc.balanceAsOf().format(BR_DATE) + ". Atualize para um cálculo preciso.", null));
+            }
+        }
+        if (in.checkingAccounts().isEmpty()) {
+            warnings.add(new Warning(WarningCode.NO_CHECKING_ACCOUNT,
+                    "Cadastre sua conta corrente e o saldo atual para calcular o Saldo Livre.", null));
+        }
+
+        // F — faturas
+        List<CardInvoice> invoices = invoiceCalculator.invoicesInCycle(in.cards(), in.transactions(), cycleStart,
+                nextPayday, today);
+        BigDecimal invoicesTotal = Money.ZERO;
+        for (CardInvoice inv : invoices) {
+            invoicesTotal = invoicesTotal.add(inv.pending());
+            if (inv.overdue()) {
+                warnings.add(new Warning(WarningCode.OVERDUE_INVOICE,
+                        "A fatura de \"" + inv.cardName() + "\" venceu em " + inv.dueDate().format(BR_DATE)
+                                + " e não identificamos o pagamento.", inv.pending()));
+            }
+        }
+
+        // C — contas fixas
+        List<PendingBill> bills = billReconciler.pending(in.bills(), in.transactions(), cycleStart, nextPayday,
+                today);
+        BigDecimal billsTotal = Money.ZERO;
+        for (PendingBill bill : bills) {
+            billsTotal = billsTotal.add(bill.amount());
+            if (bill.overdue()) {
+                warnings.add(new Warning(WarningCode.OVERDUE_BILL,
+                        "\"" + bill.name() + "\" venceu em " + bill.dueDate().format(BR_DATE)
+                                + " e não identificamos o pagamento.", bill.amount()));
+            }
+        }
+
+        // V — gastos variáveis essenciais
+        List<EssentialItem> essentials = essentials(in, days, warnings);
+        BigDecimal essentialTotal = Money.ZERO;
+        for (EssentialItem item : essentials) {
+            essentialTotal = essentialTotal.add(item.projected());
+        }
+
+        // B — margem de segurança
+        BigDecimal subtotal = invoicesTotal.add(billsTotal).add(essentialTotal);
+        BigDecimal percentMargin = Money.normalize(subtotal.multiply(in.safetyPercent(), Money.MC));
+        BigDecimal floor = Money.normalize(in.safetyFloor());
+        boolean floorWins = floor.compareTo(percentMargin) >= 0;
+        BigDecimal margin = floorWins ? floor : percentMargin;
+
+        BigDecimal totalCommitments = subtotal.add(margin);
+        BigDecimal difference = available.subtract(totalCommitments);
+        BigDecimal safe = difference.max(Money.ZERO);
+        if (difference.signum() < 0) {
+            warnings.add(new Warning(WarningCode.COMMITMENTS_EXCEED_BALANCE,
+                    "Seus compromissos até o próximo salário superam o saldo em " + brl(difference.negate())
+                            + ". Evite novos gastos não essenciais.", difference.negate()));
+        }
+
+        return new SafeBalanceBreakdown(today, nextPayday, cycleStart, days, available, balances, invoicesTotal,
+                invoices, billsTotal, bills, essentialTotal, essentials, margin,
+                floorWins ? SafetyMarginBasis.FLOOR : SafetyMarginBasis.PERCENT, totalCommitments, safe, warnings);
+    }
+
+    private List<EssentialItem> essentials(SafeToInvestInput in, int days, List<Warning> warnings) {
+        LocalDate today = in.today();
+        long historyDays = in.historyStart() == null || in.historyStart().isAfter(today)
+                ? 0 : ChronoUnit.DAYS.between(in.historyStart(), today) + 1;
+        AverageBasis basis;
+        LocalDate windowStart;
+        BigDecimal divisor;
+        if (historyDays >= FULL_HISTORY_DAYS) {
+            basis = AverageBasis.HISTORY;
+            windowStart = today.minusDays(FULL_HISTORY_DAYS - 1L);
+            divisor = THIRTY;
+        } else if (historyDays >= MIN_HISTORY_DAYS) {
+            basis = AverageBasis.PARTIAL_HISTORY;
+            windowStart = in.historyStart();
+            divisor = BigDecimal.valueOf(historyDays);
+            warnings.add(new Warning(WarningCode.PARTIAL_HISTORY,
+                    "Média de gastos calculada com " + historyDays + " dias de histórico (o ideal são 30).", null));
+        } else {
+            basis = AverageBasis.ESTIMATE;
+            windowStart = null;
+            divisor = THIRTY;
+            warnings.add(new Warning(WarningCode.SHORT_HISTORY,
+                    "Menos de " + MIN_HISTORY_DAYS + " dias de histórico: usando as estimativas do seu cadastro.",
+                    null));
+        }
+
+        List<EssentialItem> items = new ArrayList<>();
+        for (TransactionCategory category : TransactionCategory.values()) {
+            if (!in.essentialCategories().contains(category)) {
+                continue;
+            }
+            BigDecimal daily;
+            AverageBasis itemBasis = basis;
+            if (basis == AverageBasis.ESTIMATE) {
+                BigDecimal estimate = in.monthlyEstimates().get(category);
+                if (estimate == null) {
+                    itemBasis = AverageBasis.NO_DATA;
+                    daily = Money.ZERO;
+                    warnings.add(new Warning(WarningCode.MISSING_ESTIMATE,
+                            "Sem histórico nem estimativa para " + label(category)
+                                    + ". Informe uma estimativa no seu perfil.", null));
+                } else {
+                    daily = Money.normalize(estimate.divide(divisor, Money.MC));
+                }
+            } else {
+                BigDecimal spent = spent(in.transactions(), category, windowStart, today);
+                daily = Money.normalize(spent.divide(divisor, Money.MC));
+            }
+            BigDecimal projected = Money.normalize(daily.multiply(BigDecimal.valueOf(days)));
+            items.add(new EssentialItem(category, daily, days, projected, itemBasis));
+        }
+        return items;
+    }
+
+    /** Gasto líquido da categoria na janela (saídas menos estornos), nunca negativo. Todas as contas contam. */
+    private static BigDecimal spent(List<Tx> txs, TransactionCategory category, LocalDate from, LocalDate to) {
+        BigDecimal net = BigDecimal.ZERO;
+        for (Tx t : txs) {
+            if (t.category() == category && !t.date().isBefore(from) && !t.date().isAfter(to)) {
+                net = net.add(t.amount());
+            }
+        }
+        return net.negate().max(BigDecimal.ZERO);
+    }
+
+    private static String label(TransactionCategory c) {
+        return switch (c) {
+            case GROCERIES -> "mercado";
+            case MEALS -> "refeições";
+            case TRANSPORT -> "transporte";
+            case HEALTH -> "saúde";
+            default -> c.name().toLowerCase(Locale.ROOT);
+        };
+    }
+
+    private static String brl(BigDecimal value) {
+        NumberFormat f = NumberFormat.getCurrencyInstance(Locale.of("pt", "BR"));
+        return f.format(value).replace(' ', ' ');
+    }
+}

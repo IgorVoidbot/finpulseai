@@ -29,7 +29,7 @@ Checklist executável. Regras:
 - [x] **S2-01** `BankingCalendar` (`shared/time`): feriados bancários nacionais (fixos + móveis via Páscoa) e `nextPayday(hoje, diaSalario)` com antecipação e dia 31 → último dia do mês.
 - [x] **S2-02** CRUD de contas fixas (`/bills`) com `payment_method` e reconciliação automática (transação com valor ±5% e descrição semelhante no ciclo → paga).
 - [x] **S2-03** Ciclo de fatura do cartão: dado o dia de fechamento e de vencimento, calcular faturas que vencem até o próximo salário e seus valores.
-- [ ] **S2-04** `SafeToInvestEngine` puro (PRD §4.1) com snapshots imutáveis e `SafeBalanceBreakdown` + `warnings`.
+- [x] **S2-04** `SafeToInvestEngine` puro (PRD §4.1) com snapshots imutáveis e `SafeBalanceBreakdown` + `warnings`.
 - [ ] **S2-05** `SafeToInvestEngineTest`: todos os casos do PRD §6.2.4 + histórico de 14 a 30 dias + conta fixa no cartão (não deduzir em dobro) + fatura que vence depois do salário.
 - [ ] **S2-06** `GET /cashflow/safe-balance` com cache Caffeine por usuário, invalidado em qualquer escrita de transação, conta fixa, conta ou perfil.
 
