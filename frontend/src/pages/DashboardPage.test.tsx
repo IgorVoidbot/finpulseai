@@ -13,6 +13,7 @@ describe('DashboardPage — Saldo Livre', () => {
     expect(screen.getByRole('status', { name: 'Calculando seu Saldo Livre' })).toBeInTheDocument();
     expect(await screen.findByTestId('safe-to-invest')).toHaveTextContent('R$ 2.765,90');
     expect(await screen.findByText('Seu plano de hoje')).toBeInTheDocument();
+    expect(await screen.findByText('Quanto isso pode virar')).toBeInTheDocument();
   });
 
   it('após confirmar o aporte, recarrega o Saldo Livre e o plano', async () => {

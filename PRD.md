@@ -276,6 +276,7 @@ Prefixo `/api/v1`. Erros no formato RFC 9457 (`application/problem+json`).
 | 2026-12-02 | Pagamento de fatura: usa os lançamentos do cartão; só usa a conta corrente se o cartão não tiver nenhum e houver um único cartão | Evita contar o mesmo pagamento duas vezes. |
 | 2026-12-02 | Média diária arredondada para centavos antes de multiplicar por D | Qualquer pessoa consegue refazer a conta exibida (auditabilidade). |
 | 2026-12-02 | Calendário só com feriados bancários nacionais (inclui 20/11 desde 2024) | Feriados estaduais e municipais ficam para a v2 (exigem a UF do usuário). |
+| 2026-12-02 | Cenário pessimista de renda variável = −3% real a.a. (era 0%) | 0% real só empata com a inflação; o simulador precisa mostrar que renda variável pode perder poder de compra. |
 | 2026-12-02 | Teto setorial como regra de convergência (R3 a/b/c) | "≤ 25% após o aporte" é impossível com < 4 setores: a primeira compra de RV é sempre 100% de um setor. |
 | 2026-12-02 | Resíduo de centavos e troco das cotas vão para a sobra em liquidez | A conservação fecha por construção, sem arredondamento posterior. |
 | 2026-12-02 | Gasto essencial mensal da meta de reserva = Σ médias diárias essenciais × 30 + contas fixas ativas | A reserva precisa cobrir também aluguel, luz etc., não só o consumo variável. |

@@ -48,7 +48,7 @@ Checklist executável. Regras:
 - [x] **S4-02** Onboarding em 3 passos (salário e dia, contas e reserva, estimativas de gasto essencial).
 - [x] **S4-03** `SafeBalanceCard`: valor livre em destaque + raio-x das deduções + avisos.
 - [x] **S4-04** `InvestmentPlanCard`: plano por classe, exemplos ilustrativos, aviso educacional, botão "Já investi".
-- [ ] **S4-05** `CompoundSimulatorChart`: slider (com debounce, cálculo no backend), cenários e comparativos.
+- [x] **S4-05** `CompoundSimulatorChart`: slider (com debounce, cálculo no backend), cenários e comparativos.
 - [ ] **S4-06** `ImportModal` + lançamento rápido + tela de transações com correção de categoria.
 
 ## Sprint 5 — Explicação, Empacotamento e Polimento
