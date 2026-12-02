@@ -20,6 +20,8 @@ Analisador de fluxo de caixa que calcula o **Saldo Livre Real** (quanto dá para
 
 O Maven não precisa estar instalado: use o wrapper `./mvnw`.
 
+Dados de mercado: Banco Central (SGS, sem token) e [Brapi](https://brapi.dev) (defina `BRAPI_TOKEN` no `.env`; no plano gratuito pode ser preciso `BRAPI_BATCH_SIZE=1`).
+
 ## Rodando
 
 ```bash
@@ -59,6 +61,8 @@ Todas as rotas, exceto cadastro, login e health, exigem `Authorization: Bearer <
 | PATCH | `/api/v1/transactions/{id}/category` | `{category, learnRule, keyword?}` para corrigir a categoria e aprender a regra |
 | GET/POST | `/api/v1/bills` · PUT/DELETE `/api/v1/bills/{id}` | Contas fixas: `{name, amount, dueDay, paymentMethod: ACCOUNT/CREDIT_CARD, matchKeyword?, active?}` |
 | GET | `/api/v1/cashflow/safe-balance` | **Saldo Livre Real** com o detalhamento: saldo, faturas, contas fixas, gastos essenciais projetados, margem e avisos |
+| GET | `/api/v1/plan/today?monthlyContribution=` | Plano do dia: Saldo Livre, plano de aporte (regras R0–R5), simulação de 1, 3 e 5 anos, indicadores de mercado e aviso educacional |
+| POST | `/api/v1/contributions` | "Já investi": `{contributionDate?, fromAccountId?, items:[{ticker, amount}` (renda fixa) ou `{ticker, quantity, unitPrice}` (renda variável)`]}`. Debita a conta corrente e atualiza a reserva e a carteira |
 
 Exemplo rápido:
 

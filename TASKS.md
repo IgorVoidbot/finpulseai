@@ -40,7 +40,7 @@ Checklist executável. Regras:
 - [x] **S3-03** `V2__portfolio_and_catalog.sql`: `asset_catalog` (classe, setor, ticker, liquidez) pré-populado, `portfolio_positions`, `contributions`, `market_snapshots`.
 - [x] **S3-04** `RiskFirstAllocator` puro (PRD §4.2, regras R0 a R5) + testes, incluindo testes de propriedade das invariantes (conservação, teto setorial, trava de reserva).
 - [x] **S3-05** `CompoundSimulator` puro (PRD §4.3): IR regressivo por aporte, cenários de renda variável, poupança, nominal vs. real + testes com valores conferidos à mão.
-- [ ] **S3-06** `GET /plan/today` (orquestração) e `POST /contributions` (atualiza posições e saldo da reserva).
+- [x] **S3-06** `GET /plan/today` (orquestração) e `POST /contributions` (atualiza posições e saldo da reserva).
 
 ## Sprint 4 — Frontend MVP
 
@@ -65,6 +65,9 @@ Checklist executável. Regras:
 - [ ] Permitir ao usuário escolher as categorias essenciais (hoje fixas em GROCERIES, MEALS, TRANSPORT e HEALTH).
 - [ ] Feriados estaduais e municipais no calendário bancário (exige a UF/cidade no perfil).
 - [ ] Reconhecer como duplicada a mesma transação importada por CSV e por OFX.
+- [ ] Endpoint de leitura da carteira (`GET /portfolio`) com posições a valor de mercado (hoje só via plano).
+- [ ] Marcação a mercado da renda fixa (hoje vale o custo).
+- [ ] Expectativa de IPCA via Focus/BCB em vez do valor fixo configurável (4%).
 - [ ] Modo Simulação (carteira virtual sem dinheiro real): flag `simulated` em posições e aportes para iniciantes testarem o plano sugerido acompanhando cotações reais da B3/BCB antes de abrir conta em corretora.
 - [ ] Simulador de queda e diversificação em reais: botão "E se o mercado cair?" (exibindo a oscilação em R$, não só em %) e comparativo visual entre concentrar em 1 ação isolada vs. seguir a cesta diversificada.
 - [ ] Modo Demo / Guest em 1 clique: perfil temporário pré-populado ou diagnóstico rápido de 4 perguntas sem cadastro/CSV para enviar o link no WhatsApp e validar com amigos.

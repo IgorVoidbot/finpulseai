@@ -1,0 +1,184 @@
+package com.finpulse.plan;
+
+import com.finpulse.account.Account;
+import com.finpulse.account.AccountRepository;
+import com.finpulse.account.AccountType;
+import com.finpulse.bill.RecurringBill;
+import com.finpulse.bill.RecurringBillRepository;
+import com.finpulse.cashflow.CashflowService;
+import com.finpulse.engine.allocation.AllocationModel.AllocationInput;
+import com.finpulse.engine.allocation.AllocationModel.CatalogAsset;
+import com.finpulse.engine.allocation.AllocationModel.Holding;
+import com.finpulse.engine.allocation.AllocationModel.RecommendationPlan;
+import com.finpulse.engine.allocation.AllocationModel.TargetAllocation;
+import com.finpulse.engine.allocation.RiskFirstAllocator;
+import com.finpulse.engine.cashflow.SafeBalanceBreakdown;
+import com.finpulse.engine.projection.CompoundSimulator;
+import com.finpulse.engine.projection.ProjectionModel.EquityScenarios;
+import com.finpulse.engine.projection.ProjectionModel.ProjectionInput;
+import com.finpulse.engine.projection.ProjectionModel.ProjectionResult;
+import com.finpulse.market.IndicatorService;
+import com.finpulse.market.IndicatorService.Indicators;
+import com.finpulse.market.MarketDataUnavailableException;
+import com.finpulse.market.QuoteService;
+import com.finpulse.market.QuoteService.Quote;
+import com.finpulse.plan.PlanDtos.MarketInfo;
+import com.finpulse.plan.PlanDtos.PlanItemView;
+import com.finpulse.plan.PlanDtos.PlanResponse;
+import com.finpulse.plan.PlanDtos.PlanView;
+import com.finpulse.plan.PlanDtos.SafeBalanceSummary;
+import com.finpulse.portfolio.Asset;
+import com.finpulse.portfolio.AssetRepository;
+import com.finpulse.portfolio.PortfolioPosition;
+import com.finpulse.portfolio.PortfolioPositionRepository;
+import com.finpulse.shared.error.NotFoundException;
+import com.finpulse.shared.money.Money;
+import com.finpulse.user.FinancialProfile;
+import com.finpulse.user.FinancialProfileRepository;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Orquestra o plano diário: Saldo Livre → mercado → alocador → simulador (PRD §9.1). */
+@Service
+@EnableConfigurationProperties(PlanProperties.class)
+public class PlanService {
+
+    private static final BigDecimal DAYS_PER_MONTH = BigDecimal.valueOf(30);
+
+    private final CashflowService cashflow;
+    private final FinancialProfileRepository profiles;
+    private final AccountRepository accounts;
+    private final RecurringBillRepository bills;
+    private final AssetRepository assets;
+    private final PortfolioPositionRepository positions;
+    private final QuoteService quotes;
+    private final IndicatorService indicators;
+    private final PlanProperties props;
+    private final RiskFirstAllocator allocator = new RiskFirstAllocator();
+    private final CompoundSimulator simulator = new CompoundSimulator();
+
+    public PlanService(CashflowService cashflow, FinancialProfileRepository profiles, AccountRepository accounts,
+            RecurringBillRepository bills, AssetRepository assets, PortfolioPositionRepository positions,
+            QuoteService quotes, IndicatorService indicators, PlanProperties props) {
+        this.cashflow = cashflow;
+        this.profiles = profiles;
+        this.accounts = accounts;
+        this.bills = bills;
+        this.assets = assets;
+        this.positions = positions;
+        this.quotes = quotes;
+        this.indicators = indicators;
+        this.props = props;
+    }
+
+    @Transactional(readOnly = true)
+    public PlanResponse today(UUID userId, BigDecimal requestedMonthly) {
+        SafeBalanceBreakdown balance = cashflow.safeBalance(userId);
+        FinancialProfile profile = profiles.findById(userId)
+                .orElseThrow(() -> new NotFoundException("Perfil não encontrado."));
+
+        BigDecimal reserveBalance = accounts.findAllByUserIdOrderByCreatedAtAsc(userId).stream()
+                .filter(a -> a.getType() == AccountType.RESERVE).map(Account::getBalance)
+                .reduce(Money.ZERO, BigDecimal::add);
+        BigDecimal essentialMonthly = essentialMonthly(balance, userId, profile);
+
+        List<Asset> catalog = assets.findAllByActiveTrueOrderByAssetClassAscPriorityAsc();
+        Map<String, Asset> byTicker = catalog.stream().collect(Collectors.toMap(Asset::getTicker, Function.identity()));
+        List<String> quoted = catalog.stream().filter(a -> a.getKind().isQuoted()).map(Asset::getTicker).toList();
+        Map<String, Quote> prices = quotes.quotes(quoted);
+
+        List<CatalogAsset> available = new ArrayList<>();
+        for (Asset a : catalog) {
+            if (!a.getKind().isQuoted()) {
+                available.add(new CatalogAsset(a.getTicker(), a.getName(), a.getAssetClass(), a.getSector(),
+                        a.getPriority(), null));
+            } else if (prices.containsKey(a.getTicker())) {
+                available.add(new CatalogAsset(a.getTicker(), a.getName(), a.getAssetClass(), a.getSector(),
+                        a.getPriority(), prices.get(a.getTicker()).price()));
+            }
+        }
+        List<Holding> holdings = new ArrayList<>();
+        for (PortfolioPosition p : positions.findAllByUserId(userId)) {
+            Asset a = byTicker.get(p.getTicker());
+            if (a == null) {
+                continue;
+            }
+            Quote q = prices.get(p.getTicker());
+            BigDecimal value = p.getQuantity() != null && q != null
+                    ? Money.normalize(p.getQuantity().multiply(q.price())) : p.getTotalCost();
+            holdings.add(new Holding(p.getTicker(), a.getAssetClass(), a.getSector(), value));
+        }
+
+        RecommendationPlan plan = allocator.allocate(new AllocationInput(balance.safeToInvest(),
+                profile.getMinContribution(), essentialMonthly, profile.getReserveMonths(), reserveBalance,
+                new TargetAllocation(profile.getTargetFixedIncome(), profile.getTargetEquity(),
+                        profile.getTargetReits()),
+                holdings, available, props.sectorCap(), props.maxAssetsPerContribution()));
+
+        BigDecimal monthly = requestedMonthly != null ? Money.normalize(requestedMonthly)
+                : balance.safeToInvest().max(profile.getMinContribution());
+        Indicators ind = null;
+        ProjectionResult projection = null;
+        String marketWarning = null;
+        try {
+            ind = indicators.current();
+            projection = simulator.simulate(new ProjectionInput(balance.today(), monthly, props.horizonsMonths(),
+                    ind.cdi().value(), BigDecimal.ONE, ind.selic().value(), BigDecimal.ZERO,
+                    props.inflationExpectation(), new EquityScenarios(props.equityRealRates().get(0),
+                    props.equityRealRates().get(1), props.equityRealRates().get(2))));
+            if (ind.anyStale()) {
+                marketWarning = "Indicadores do Banco Central desatualizados: usando o último valor conhecido.";
+            }
+        } catch (MarketDataUnavailableException e) {
+            marketWarning = "Simulação indisponível: não foi possível obter Selic/CDI agora.";
+        }
+
+        List<String> stale = prices.values().stream().filter(Quote::stale).map(Quote::ticker).sorted().toList();
+        List<String> unavailable = quoted.stream().filter(t -> !prices.containsKey(t)).sorted().toList();
+        if (marketWarning == null && !unavailable.isEmpty()) {
+            marketWarning = "Alguns ativos estão sem cotação e ficaram fora do plano: " + String.join(", ", unavailable);
+        }
+
+        return new PlanResponse(balance.today(),
+                new SafeBalanceSummary(balance.safeToInvest(), balance.nextPayday(), balance.daysRemaining(),
+                        balance.warnings()),
+                toView(plan, byTicker, prices, essentialMonthly), monthly, projection,
+                new MarketInfo(ind, stale, unavailable, marketWarning), PlanDtos.DISCLAIMER);
+    }
+
+    /**
+     * Gasto essencial mensal para a meta da reserva = Σ médias diárias essenciais × 30 + contas fixas ativas.
+     * Sem nenhum dado, usa o salário líquido (conservador: a reserva nunca fica com meta zero).
+     */
+    private BigDecimal essentialMonthly(SafeBalanceBreakdown balance, UUID userId, FinancialProfile profile) {
+        BigDecimal variable = balance.essentials().stream().map(SafeBalanceBreakdown.EssentialItem::dailyAverage)
+                .reduce(BigDecimal.ZERO, BigDecimal::add).multiply(DAYS_PER_MONTH);
+        BigDecimal fixed = bills.findAllByUserIdAndActiveTrue(userId).stream().map(RecurringBill::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal total = Money.normalize(variable.add(fixed));
+        if (total.signum() == 0 && profile.getNetSalary() != null) {
+            return Money.normalize(profile.getNetSalary());
+        }
+        return total;
+    }
+
+    private static PlanView toView(RecommendationPlan p, Map<String, Asset> byTicker, Map<String, Quote> prices,
+            BigDecimal essentialMonthly) {
+        List<PlanItemView> items = p.items().stream().map(i -> {
+            Asset a = byTicker.get(i.ticker());
+            Quote q = prices.get(i.ticker());
+            return new PlanItemView(i.ticker(), i.name(), a == null ? "" : a.getDescription(), i.assetClass(),
+                    i.sector(), i.amount(), i.quantity(), i.unitPrice(), q != null && q.stale());
+        }).toList();
+        return new PlanView(p.amount(), p.rules(), items, p.leftover(), p.leftoverTicker(), p.accumulatingFor(),
+                p.reserveTarget(), p.reserveBalance(), p.reserveGapAfter(), essentialMonthly);
+    }
+}

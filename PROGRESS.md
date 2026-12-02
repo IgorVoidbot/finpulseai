@@ -5,13 +5,14 @@
 ## Estado atual
 
 - **Fase:** MVP
-- **Sprint atual:** Sprint 3 (em andamento)
-- **Última tarefa concluída:** S3-05 (CompoundSimulator + Money.nthRoot)
-- **Próxima tarefa imediata:** S3-06 GET /plan/today e POST /contributions (backend-engineer)
-- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 202 de unidade + 35 de integração (2026-12-02)
+- **Sprint atual:** Sprint 3 concluída → próxima: Sprint 4 (frontend)
+- **Última tarefa concluída:** S3-06 (`GET /plan/today` e `POST /contributions`)
+- **Próxima tarefa imediata:** S4-01, projeto React 19 + TS strict + Vite + Tailwind + TanStack Query + Vitest. Use o agente `frontend-engineer`.
+- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 203 de unidade + 43 de integração (2026-12-02)
 - **Repositório:** `origin` = https://github.com/IgorVoidbot/finpulseai (branch `main`), um commit por tarefa.
 
 ### Notas da Sprint 3
+- **S3-06:** `PlanService` encadeia Saldo Livre, mercado, alocador e simulador. Ativo cotado sem preço fica fora do plano (listado em `market.unavailableQuotes`). Se o BCB estiver fora e não houver snapshot, o plano sai **sem projeção** e com `market.warning` (não falha inteiro). Meta da reserva = (Σ médias diárias essenciais × 30 + contas fixas ativas) × meses; **sem nenhum dado, usa o salário líquido** (a meta nunca fica zero). Simulador: padrão = Saldo Livre (mínimo = `minContribution`); premissas em `finpulse.plan.*`. `POST /contributions`: renda variável exige quantidade inteira e preço (valor = q × p); reserva soma na conta RESERVE (cria "Reserva de emergência" se não existir); **debita a conta corrente** de origem (padrão: a primeira CHECKING) e publica `FinancialDataChanged`, que invalida o cache após o commit respeitando a geração. Não cria transação (evita duplicar quando o extrato for importado). ITs usam `@MockitoBean` de `BcbSgsClient`/`BrapiClient` na base (`stubMarket()`).
 - **S3-05:** `engine/projection/CompoundSimulator` (Java puro). Aportes no início do mês. **IR regressivo lote a lote**, pelos dias corridos de cada aporte até o resgate, só sobre o lucro. CDI: diária = (1+CDI)^(1/252) − 1, × %CDI, mensal = (1+d)^21 − 1. **Poupança** com gatilho de Selic ≤ 8,5% (inclusive) → 70% da Selic mensalizada; acima disso, 0,5% a.m. (+TR = 0). **Fisher** tanto para deflacionar quanto para converter cenários reais em nominais. Renda variável em 3 cenários, antes de impostos. `Money.nthRoot` (Newton em DECIMAL128) substitui `Math.pow`. Valores esperados vêm de uma implementação independente em Python: `backend/src/test/resources/reference/compound_simulator_reference.py`.
 - **S3-04:** `engine/allocation/RiskFirstAllocator` (Java puro) aplica as regras R0 a R5 (PRD §4.2 revisado). **Regra de resíduo explícita:** classes truncadas com ROUND_DOWN e todo resíduo/troco vai para `leftover`, então a conservação fecha por construção. O teto setorial é uma regra de convergência (ver PRD §11). O teste de propriedade (3.000 cenários, seed fixa) pegou dois bugs com teto = 100% (divisão por 1 − teto e setor a 100% bloqueado): teto ≥ 1 agora significa sem teto. A escolha é por setor, depois prioridade, depois ticker, **nunca por preço** (há teste para isso). `AssetClass` (enum de `portfolio`) é usado pelo motor: é um enum puro.
 - **S3-02:** `BrapiClient` faz consulta em lote (`BRAPI_BATCH_SIZE`, padrão 10; o plano gratuito pode exigir 1), envia `BRAPI_TOKEN` no header `Authorization: Bearer` (nunca na URL) e remove o sufixo F (PETR4F → PETR4). Tickers validados como `[A-Z0-9]{4,12}`; a vírgula do lote vai literal (o teste pegou o `%2C` da variável de template). Retry exponencial (300 ms, 600 ms) em 5xx, 429 e falha de rede; 4xx definitivo não repete. `QuoteService`: cache de 15 min por ticker, preço normalizado HALF_EVEN para centavos, fallback para o snapshot com `stale=true`, e ticker sem dado algum fica de fora (o alocador ignora). **Só passe ativos cotados (ETF, STOCK, FII)**: tickers como TESOURO-SELIC são rejeitados.
@@ -44,3 +45,4 @@
 | 2026-12-02 | Claude Code (Opus 5.5) | PRD v2, agentes, S1-01 a S1-07 | `./mvnw verify` verde (109 testes) |
 | 2026-12-02 | Claude Code (Opus 5.5) | S2-01 a S2-06 | `./mvnw verify` verde (177 testes) |
 | 2026-12-02 | Claude Code (Opus 5.5) | Revisão pós-S2: aviso OPEN_INVOICE, corrida no cache, bordas extras | `./mvnw verify` verde (186 testes) |
+| 2026-12-02 | Claude Code (Opus 5.5) | S3-01 a S3-06 | `./mvnw verify` verde (246 testes) |

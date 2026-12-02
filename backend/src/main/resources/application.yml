@@ -50,6 +50,12 @@ finpulse:
       connect-timeout: 3s
       read-timeout: 5s
       cache-ttl: 15m
+  plan:
+    sector-cap: 0.25
+    max-assets-per-contribution: 3
+    inflation-expectation: 0.04
+    equity-real-rates: [0.00, 0.04, 0.08]
+    horizons-months: [12, 36, 60]
 
 management:
   endpoints:
