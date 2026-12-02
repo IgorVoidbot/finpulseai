@@ -8,6 +8,7 @@ import { OnboardingGate } from './components/OnboardingGate';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { OnboardingPage } from './pages/OnboardingPage';
+import { TransactionsPage } from './pages/TransactionsPage';
 import { createQueryClient } from './lib/queryClient';
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -23,6 +24,7 @@ export function AppRoutes() {
       <Route path="/boas-vindas" element={<RequireAuth><OnboardingPage /></RequireAuth>} />
       <Route element={<RequireAuth><AppShell /></RequireAuth>}>
         <Route index element={<OnboardingGate><DashboardPage /></OnboardingGate>} />
+        <Route path="/transacoes" element={<TransactionsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

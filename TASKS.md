@@ -49,7 +49,7 @@ Checklist executável. Regras:
 - [x] **S4-03** `SafeBalanceCard`: valor livre em destaque + raio-x das deduções + avisos.
 - [x] **S4-04** `InvestmentPlanCard`: plano por classe, exemplos ilustrativos, aviso educacional, botão "Já investi".
 - [x] **S4-05** `CompoundSimulatorChart`: slider (com debounce, cálculo no backend), cenários e comparativos.
-- [ ] **S4-06** `ImportModal` + lançamento rápido + tela de transações com correção de categoria.
+- [x] **S4-06** `ImportModal` + lançamento rápido + tela de transações com correção de categoria.
 
 ## Sprint 5 — Explicação, Empacotamento e Polimento
 
@@ -68,6 +68,7 @@ Checklist executável. Regras:
 - [ ] Endpoint de leitura da carteira (`GET /portfolio`) com posições a valor de mercado (hoje só via plano).
 - [ ] Marcação a mercado da renda fixa (hoje vale o custo).
 - [ ] OFX gerado no mesmo dia, mas antes do Pix de um aporte confirmado, substitui o saldo pelo valor pré-aporte (o importador **substitui** o saldo pelo LEDGERBAL, nunca soma transações, então não há dupla dedução). Estratégia proposta: guardar `balance_source`/`balance_as_of` com hora e só aceitar LEDGERBAL com `DTASOF` (data e hora) posterior ao último ajuste manual ou de aporte.
+- [ ] Primeiro aporte em renda variável com valor alto pode ir inteiro para um único ativo (o teto setorial é regra de convergência, e com < 4 setores não limita). Avaliar um teto por ativo no aporte (ex.: máx. 50% do bucket de RV) — exige decisão de produto.
 - [ ] Expectativa de IPCA via Focus/BCB em vez do valor fixo configurável (4%).
 - [ ] Modo Simulação (carteira virtual sem dinheiro real): flag `simulated` em posições e aportes para iniciantes testarem o plano sugerido acompanhando cotações reais da B3/BCB antes de abrir conta em corretora.
 - [ ] Simulador de queda e diversificação em reais: botão "E se o mercado cair?" (exibindo a oscilação em R$, não só em %) e comparativo visual entre concentrar em 1 ação isolada vs. seguir a cesta diversificada.

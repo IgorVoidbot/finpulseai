@@ -5,13 +5,14 @@
 ## Estado atual
 
 - **Fase:** MVP
-- **Sprint atual:** Sprint 4 (em andamento)
-- **Última tarefa concluída:** S4-05 (CompoundSimulatorChart com slider)
-- **Próxima tarefa imediata:** S4-06 ImportModal + lançamento rápido + transações (frontend-engineer)
-- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 203 de unidade + 46 de integração (backend) · 54 testes (frontend) (2026-12-02)
+- **Sprint atual:** Sprint 4 concluída → próxima: Sprint 5
+- **Última tarefa concluída:** S4-06 (importação, lançamento rápido e transações)
+- **Próxima tarefa imediata:** Sprint 5: S5-01 TemplateExplainer (ai-explainer-engineer)
+- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 205 de unidade + 46 de integração (backend) · 59 testes (frontend) (2026-12-02)
 - **Repositório:** `origin` = https://github.com/IgorVoidbot/finpulseai (branch `main`), um commit por tarefa.
 
 ### Notas da Sprint 4
+- **S4-06:** `/transacoes` com lista paginada (`keepPreviousData`), filtro por categoria e correção de categoria inline (select por linha; a opção "aplicar a todas do mesmo estabelecimento" envia `learnRule` e o feedback mostra a regra criada e quantas transações mudaram). Modais acessíveis (`Modal`: foco inicial, Esc, folha inferior no celular): **lançamento rápido** (gasto/entrada, valor canônico via `parseMoneyInput`, data de hoje no fuso de Brasília via `todayInBrazil`) e **importação CSV/OFX** (resumo importadas/duplicadas/sem categoria/saldo atualizado; erro do backend com a linha). Toda escrita chama `invalidateFinancialData` (transações, contas, Saldo Livre, plano).\n- **Teste real de ponta a ponta (sem mocks):** `spring-boot:test-run` na porta 8081 (a 8080 tem um contêiner Docker do usuário, que não foi tocado) + Vite com `VITE_BACKEND_URL`. BCB real OK: Selic 13,75%, CDI 13,65%, IPCA 12m 4,63%. **Bug achado e corrigido:** sem token a Brapi recusa o lote inteiro (401 MISSING_TOKEN); agora o lote é refeito ticker a ticker e o motivo vai para o log. Com dados reais a conservação fechou exata (7.870,00). **Sem `BRAPI_TOKEN` só PETR4/MGLU3/VALE3/ITUB4 têm cotação.**
 - **S4-05:** slider de R$ 10 a R$ 2.000 (passo 10) → `useDebouncedValue` (350 ms) → `GET /plan/simulation` (endpoint leve) com `placeholderData: keepPreviousData` (o resultado anterior fica na tela, só com opacidade reduzida) e `initialData` = projeção do plano (sem requisição inicial). Gráfico de barras (parado, poupança, renda fixa líquida, ações base) com tooltip em strings formatadas; o `Number()` serve só à geometria. Tabela textual acessível + faixa de ações (pessimista/base/otimista) em reais, com destaque vermelho quando o cenário de queda vale menos que o investido em dinheiro de hoje. **Backend:** cenário pessimista mudou de 0% para **−3% real a.a.** (PRD §11). Recharts é carregado com `React.lazy` (chunk separado; o bundle principal tem 333 kB).
 - **S4-04:** `InvestmentPlanCard` lista os itens por classe, com ticker marcado como "exemplo", descrição, "N cotas × preço", selo de preço desatualizado, a sobra em liquidez com "juntando para", chips das regras (R0–R5) e a barra de progresso da reserva. A largura da barra é o **único** uso de `Number()`, documentado como apresentação. Explica o caso R0 e esconde o botão. `MarketStatus` mostra `market.warning` (BCB fora ou ativos sem cotação), `staleQuotes` e os indicadores, com marcação de último valor conhecido. "Já investi esse valor" pede confirmação inline e envia cotas + preço para renda variável e `amount` para renda fixa. Depois invalida `['safe-balance']` e `['plan']` (teste confirma o Saldo Livre recarregado). O aviso educacional fica sempre visível.
 - **S4-03:** `SafeBalanceCard` mostra o valor em destaque, o próximo salário e D, e o raio-x (+ saldo, − faturas, − contas fixas, − essenciais, − margem, = Saldo Livre) com detalhes expansíveis (`<details>` nativo, acessível): faturas com selos "aberta"/"vencida", essenciais com a conta "R$ X/dia × D (base)". `WarningList` renderiza **todos** os avisos do backend ordenados por gravidade (danger → warning → info; empate pela ordem de `WARNING_TONES`). O déficit mostra "Faltam R$ X" e usa `role=alert`. Rótulos em PT ficam em `lib/labels.ts`.
@@ -54,3 +55,4 @@
 | 2026-12-02 | Claude Code (Opus 5.5) | S2-01 a S2-06 | `./mvnw verify` verde (177 testes) |
 | 2026-12-02 | Claude Code (Opus 5.5) | Revisão pós-S2: aviso OPEN_INVOICE, corrida no cache, bordas extras | `./mvnw verify` verde (186 testes) |
 | 2026-12-02 | Claude Code (Opus 5.5) | S3-01 a S3-06 | `./mvnw verify` verde (246 testes) |
+| 2026-12-02 | Claude Code (Opus 5.5) | Checagens pré-S4, S4-01 a S4-06, teste real ponta a ponta, correção na Brapi | backend 205 + 46 · frontend 59 |
