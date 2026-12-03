@@ -18,6 +18,7 @@ import com.finpulse.engine.cashflow.SafeToInvestInput;
 import com.finpulse.shared.error.BusinessRuleException;
 import com.finpulse.shared.error.NotFoundException;
 import com.finpulse.shared.event.FinancialDataChanged;
+import com.finpulse.shared.event.UserDeleted;
 import com.finpulse.shared.time.BankingCalendar;
 import com.finpulse.transaction.TransactionCategory;
 import com.finpulse.transaction.TransactionRepository;
@@ -100,8 +101,11 @@ public class CashflowService {
         long generationBefore = generation(userId).get();
         SafeBalanceBreakdown result = engine.calculate(snapshot(userId, today));
         Cached fresh = new Cached(today, result);
-        cache.asMap().compute(userId,
-                (id, current) -> generation(id).get() == generationBefore ? fresh : current);
+        cache.asMap().compute(userId, (id, current) -> {
+            // Sem geração = usuário apagado durante a leitura: não regrava nada para ele.
+            AtomicLong g = generations.get(id);
+            return g != null && g.get() == generationBefore ? fresh : current;
+        });
         return result;
     }
 
@@ -113,6 +117,22 @@ public class CashflowService {
     void onFinancialDataChanged(FinancialDataChanged event) {
         generation(event.userId()).incrementAndGet();
         cache.invalidate(event.userId());
+    }
+
+    /** Exclusão do usuário (LGPD): descarta o valor e a geração dele, sem tocar nos outros usuários. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    void onUserDeleted(UserDeleted event) {
+        generations.remove(event.userId());
+        cache.invalidate(event.userId());
+    }
+
+    /** Só para testes: o cache tem um valor para o usuário? */
+    boolean isCached(UUID userId) {
+        return cache.getIfPresent(userId) != null;
+    }
+
+    boolean hasGeneration(UUID userId) {
+        return generations.containsKey(userId);
     }
 
     private AtomicLong generation(UUID userId) {

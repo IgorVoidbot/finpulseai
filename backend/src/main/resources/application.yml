@@ -10,6 +10,7 @@ spring:
     password: ${DB_PASSWORD:}
   jpa:
     open-in-view: false
+    show-sql: false   # o SQL vai para o stdout, fora do controle de nível do log
     hibernate:
       ddl-auto: validate   # PRD §6.2.3 — schema só via Flyway
     properties:
@@ -87,8 +88,21 @@ management:
     health:
       show-details: never
 
+# Logs sem dados pessoais (PRD §7): nada de e-mail, senha, token, nomes de contas, descrições ou valores.
+# LogPrivacyIT falha se algum destes níveis deixar vazar um desses dados.
 logging:
   level:
     root: INFO
     # O Spring AI loga o prompt em DEBUG (tem valores do plano, ainda que anônimos): nunca abaixo de INFO.
     org.springframework.ai: INFO
+    # O Hibernate loga a mensagem do PostgreSQL em toda falha de SQL, e ela traz os valores da linha
+    # ("Detail: Key (email)=(...)", "Failing row contains (...)"). O GlobalExceptionHandler loga só o tipo.
+    # Hibernate 7: SQLExceptionLogging usa estas categorias (antes era ...engine.jdbc.spi.SqlExceptionHelper).
+    org.hibernate.orm.jdbc.error: "OFF"
+    org.hibernate.orm.jdbc.warn: "OFF"
+    # SQL e parâmetros de bind (valores, descrições): nunca em DEBUG/TRACE.
+    org.hibernate.SQL: INFO
+    org.hibernate.orm.jdbc.bind: INFO
+    # Em DEBUG o Spring Security loga detalhes de autenticação e o Spring MVC loga corpo/parâmetros.
+    org.springframework.security: INFO
+    org.springframework.web: INFO

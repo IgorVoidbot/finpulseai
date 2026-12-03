@@ -152,6 +152,23 @@ class ExplanationServiceLlmTest {
     }
 
     @Test
+    void userDeletionDropsOnlyThatUsersQuota() {
+        reply(GOOD);
+        ExplanationService s = service(5);
+        UUID other = UUID.randomUUID();
+        s.explain(user, plan("2000.00"));
+        s.explain(user, plan("2000.01"));
+        s.explain(other, plan("2000.02"));
+        assertThat(s.quotaUsedToday(user)).isEqualTo(2);
+        assertThat(s.quotaUsedToday(other)).isEqualTo(1);
+
+        s.onUserDeleted(new com.finpulse.shared.event.UserDeleted(user));
+
+        assertThat(s.quotaUsedToday(user)).isZero();
+        assertThat(s.quotaUsedToday(other)).isEqualTo(1);
+    }
+
+    @Test
     void quotaResetsTheNextDay() {
         reply(GOOD);
         MutableClock clock = new MutableClock(CLOCK.instant());

@@ -1,7 +1,9 @@
 package com.finpulse.config;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import com.finpulse.user.ActiveUsers;
 import java.util.List;
+import java.util.UUID;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,7 +16,12 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
@@ -56,12 +63,38 @@ public class SecurityConfig {
     }
 
     @Bean
-    JwtDecoder jwtDecoder(SecretKey jwtSecretKey, JwtProperties props) {
+    JwtDecoder jwtDecoder(SecretKey jwtSecretKey, JwtProperties props, ActiveUsers activeUsers) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtSecretKey)
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
-        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(props.issuer()));
+        decoder.setJwtValidator(activeUserValidator(JwtValidators.createDefaultWithIssuer(props.issuer()),
+                activeUsers));
         return decoder;
+    }
+
+    /**
+     * Assinatura, emissor e expiração primeiro (sem ir ao banco); depois exige que o {@code sub} ainda exista.
+     * Assim o JWT de um usuário que apagou a conta (DELETE /me) passa a responder 401 na hora.
+     */
+    static OAuth2TokenValidator<Jwt> activeUserValidator(OAuth2TokenValidator<Jwt> standard,
+            ActiveUsers activeUsers) {
+        // error_description vai no header WWW-Authenticate: a RFC 6750 só aceita ASCII.
+        OAuth2Error revoked = new OAuth2Error(OAuth2ErrorCodes.INVALID_TOKEN, "The token is no longer valid", null);
+        return jwt -> {
+            OAuth2TokenValidatorResult result = standard.validate(jwt);
+            if (result.hasErrors()) {
+                return result;
+            }
+            UUID userId;
+            try {
+                userId = UUID.fromString(jwt.getSubject());
+            } catch (IllegalArgumentException | NullPointerException e) {
+                return OAuth2TokenValidatorResult.failure(revoked);
+            }
+            // Banco fora do ar: a exceção sobe e vira 500 (falha fechada). Não vira 401 de propósito: o frontend
+            // desloga em 401, e um soluço do banco não pode derrubar a sessão de todo mundo.
+            return activeUsers.exists(userId) ? result : OAuth2TokenValidatorResult.failure(revoked);
+        };
     }
 
     @Bean

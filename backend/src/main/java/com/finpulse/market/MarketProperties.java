@@ -19,5 +19,12 @@ public record MarketProperties(Bcb bcb, Brapi brapi) {
      */
     public record Brapi(String baseUrl, String token, int batchSize, int maxAttempts, Duration backoff,
             Duration connectTimeout, Duration readTimeout, Duration cacheTtl) {
+
+        @Override
+        public String toString() {
+            // Nunca expõe o token (ex.: em logs de configuração ou mensagens de erro).
+            return "Brapi[baseUrl=" + baseUrl + ", token=" + (token == null || token.isBlank() ? "<vazio>" : "<definido>")
+                    + ", batchSize=" + batchSize + "]";
+        }
     }
 }

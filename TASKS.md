@@ -55,7 +55,7 @@ Checklist executável. Regras:
 
 - [x] **S5-01** `TemplateExplainer`: textos por regra disparada (3 blocos) + testes de *snapshot*.
 - [x] **S5-02** (Opcional, *feature flag*) `LlmExplainer` via Spring AI + `OutputGuardrail` (tickers, números, frases proibidas) com *fallback* para template.
-- [ ] **S5-03** `DELETE /me` (LGPD) + revisão de logs (sem dados pessoais).
+- [x] **S5-03** `DELETE /me` (LGPD) + revisão de logs (sem dados pessoais).
 - [ ] **S5-04** `docker-compose.yml` completo (backend + frontend + postgres), Dockerfiles *multi-stage*, `README.md` final.
 
 ---
@@ -76,4 +76,7 @@ Checklist executável. Regras:
 - [ ] Explicação por LLM: cota diária e cache estão em memória (zeram no restart e valem por instância). Com mais de uma instância, mover para Redis/banco.
 - [ ] Guardrail: nomes de empresas ("Petrobras") e números por extenso ("sessenta") não são detectáveis por regex. Mitigado pelo system prompt e pela lista de frases. Avaliar uma lista de nomes do catálogo/empresas da B3.
 - [ ] Guardrail: frases negadas ("o retorno não é garantido") são rejeitadas (lado seguro). Se a taxa de `GUARDRAIL_PHRASE` ficar alta, permitir as formas negadas.
+- [ ] Validador de JWT com o banco fora do ar e cache frio: a exceção escapa do filtro e vira 500 pelo `/error`, com a stack trace logada pelo Tomcat (sem PII, mas fora do formato do `GlobalExceptionHandler`). Decidir se vira 503 controlado (não 401, que desloga o usuário).
+- [ ] `CashflowService.generations` e a cota de IA podem recriar a entrada (UUID + contador) de um usuário apagado se uma requisição já autenticada chegar logo após a exclusão. Vazamento mínimo de memória; trocar por Caffeine com `expireAfterAccess`.
+- [ ] Confirmação da exclusão de conta no frontend (botão em configurações + reautenticação com senha antes do `DELETE /me`).
 - [ ] Modo Demo / Guest em 1 clique: perfil temporário pré-populado ou diagnóstico rápido de 4 perguntas sem cadastro/CSV para enviar o link no WhatsApp e validar com amigos.

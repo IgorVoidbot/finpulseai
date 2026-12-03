@@ -5,13 +5,28 @@
 ## Estado atual
 
 - **Fase:** MVP
-- **Sprint atual:** Sprint 5 (S5-01 e S5-02 concluídas)
-- **Última tarefa concluída:** S5-02 (LlmExplainer opcional via Spring AI + OutputGuardrail, com fallback para template)
-- **Próxima tarefa imediata:** S5-03 `DELETE /me` (LGPD) + revisão de logs (backend-engineer)
-- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 352 de unidade + 46 de integração (backend), 100% offline · 63 testes (frontend), lint e build OK (2026-12-02)
+- **Sprint atual:** Sprint 5 (S5-01, S5-02 e S5-03 concluídas)
+- **Última tarefa concluída:** S5-03 (`DELETE /me` LGPD com revogação imediata do JWT + auditoria de logs sem PII)
+- **Próxima tarefa imediata:** S5-04 `docker-compose.yml` completo (backend + frontend + postgres), Dockerfiles multi-stage, `README.md` final
+- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 360 de unidade + 56 de integração (backend), 100% offline · 63 testes (frontend, sem alteração nesta tarefa) (2026-12-03)
 - **Repositório:** `origin` = https://github.com/IgorVoidbot/finpulseai (branch `main`), um commit por tarefa.
 
 ### Notas da Sprint 5
+- **S5-03 (exclusão LGPD):** `DELETE /api/v1/me` → 204 (`user/MeController` + `UserDeletionService`). É um `delete from User` só, em transação: todas as FKs para `users` têm `ON DELETE CASCADE` e apagam perfil, contas, transações, lotes, contas fixas, regras, posições, aportes e itens. `asset_catalog` e `market_snapshots` não são tocadas. Publica `UserDeleted`, tratado **após o commit** por:
+  - `ActiveUsers`: tira o usuário do cache de existência (Caffeine, 10 min).
+  - `CashflowService`: remove o cache e a geração. O `compute` não regrava o cache se a geração sumiu durante a leitura.
+  - `ExplanationService`: remove a cota diária. O cache de explicações é anônimo (hash do plano) e expira pelo TTL (PRD §11).
+- **Revogação do JWT:** o `jwtDecoder` valida assinatura, emissor e `exp` primeiro e depois exige que o `sub` exista (`ActiveUsers`, no máximo 1 consulta por usuário a cada 10 min). O token de um usuário apagado responde 401 na hora; `sub` inválido também. Com o banco fora do ar a exceção sobe e vira 500 (falha fechada; não vira 401, para o frontend não deslogar todos). Está no backlog.
+- **Logs sem PII:**
+  - **Vazamento real corrigido:** o Hibernate 7 logava o `DETAIL` do PostgreSQL (`Key (email)=(...)`, `Failing row contains (...)`) nas categorias `org.hibernate.orm.jdbc.error`/`warn` (não é mais `SqlExceptionHelper`). As duas estão `OFF`. SQL, bind, Security e Web estão fixos em INFO; `show-sql: false`.
+  - **`GlobalExceptionHandler`:** `DataIntegrityViolationException` → 409 genérico; `AuthenticationException` → 401; `AccessDeniedException` → 403; catch-all `Exception` → 500 com `errorId` na resposta e no log (só tipos e o primeiro frame `com.finpulse`, nunca `getMessage()`). Os erros do Spring MVC continuam nos handlers da classe-mãe; `ErrorStatusIT` trava os status 404/405/400/415. A classe-mãe já trata `HttpMessageNotWritableException`, por isso não há handler próprio para ela (um handler duplicado quebra o contexto por ambiguidade).
+  - **`toString()` mascarado:** `RegisterRequest`, `LoginRequest`, `TokenResponse`, `JwtProperties` e `MarketProperties.Brapi`. Entidades não sobrescrevem `toString()` (padrão `Classe@hash`) e nenhum log recebe record com dado financeiro.
+  - **docker-compose:** o Postgres sobe com `log_error_verbosity=terse` (obrigatório em qualquer ambiente; está no README).
+- **Testes:**
+  - `UserDeletionIT`: usuário novo e completo; descobre as tabelas com `user_id` pelo `information_schema` e trava, via `pg_constraint`, que toda FK para `users` é CASCADE (migration futura sem cascata quebra o teste); tabelas globais intactas; os 2 tokens do usuário dão 401 em 12 endpoints; o mesmo e-mail pode se recadastrar como usuário novo; isolamento A×B, inclusive o cache de B (provado alterando o saldo de B direto no banco).
+  - `LogPrivacyIT`: captura o logger raiz nos fluxos felizes e de erro com valores sentinela. Validado: com `org.hibernate.orm.jdbc.error` religado, o teste falha acusando o e-mail.
+  - Também: `GlobalExceptionHandlerTest`, `SecretsToStringTest` e casos novos em `CashflowServiceTest` e `ExplanationServiceLlmTest`.
+- **Revisão (reviewer):** aprovado, sem bloqueador. Aplicado: `error_description` em ASCII (a RFC 6750 descarta o texto com acento), testes dos handlers 401/403 e `ErrorStatusIT`. Os itens menores restantes foram para o backlog.
 - **S5-02 (LLM opcional):** `spring-ai-openai` 2.1.0 **sem o starter**. O `OpenAiChatModel` é montado à mão (`SpringAiLlmClient`) só quando `APP_AI_EXPLAINER_ENABLED=true` **e** `AI_API_KEY` não está vazia. Base URL e chave são sempre explícitas, então o SDK não cai em `OPENAI_*` do ambiente. Parâmetros: `temperature=0.2` (validado ≤ 0,2), `max_tokens=450`, timeout de 6 s, `maxRetries=0`, `response_format=json_object`. O system prompt é fixo (`explain/llm_system_prompt.txt`, aproveita o cache de contexto da DeepSeek). O user prompt é um JSON com o `ExplainablePlan` anônimo e o texto-base do template para o mesmo plano (PRD §4.4: o texto é derivado só do plano, sem PII). A resposta esperada é `{"why":[],"items":[],"risks":[]}`, e os títulos dos blocos continuam vindo do template.
 - **Fluxo (`ExplanationService`):** template sempre → cache Caffeine (chave = SHA-256 de versão do prompt + modelo + plano; aprovada fica 24h, rejeitada 1h) → disjuntor (2 min após TIMEOUT/NETWORK_ERROR/HTTP_ERROR) → cota diária por usuário (10, descontada só em cache miss) → chamada → parser → guardrail. Toda falha volta **silenciosamente** ao template e loga `explain source=TEMPLATE fallback=<MOTIVO> latencyMs=` (sem conteúdo nem PII). Motivos em `FallbackReason`: CACHED_REJECTION, QUOTA_EXCEEDED, CIRCUIT_OPEN, TIMEOUT, HTTP_ERROR, NETWORK_ERROR, TRUNCATED (`finish_reason=length`), INVALID_JSON, GUARDRAIL_EMPTY, GUARDRAIL_LENGTH, GUARDRAIL_NUMBER, GUARDRAIL_TICKER, GUARDRAIL_PHRASE, UNEXPECTED_ERROR (loga só a classe). `explanation.source` (TEMPLATE | LLM) sai na resposta.
 - **Transação:** `PlanService.today` faz as leituras num `TransactionTemplate` só de leitura e chama a explicação **fora** dela, para que uma API lenta não segure conexão do pool.
@@ -80,3 +95,4 @@
 | 2026-12-02 | Claude Code (Opus 5.5) | Checagens pré-S4, S4-01 a S4-06, teste real ponta a ponta, correção na Brapi | backend 205 + 46 · frontend 59 |
 | 2026-12-02 | Claude Code (Opus 5.5) | S5-01 TemplateExplainer + revisão | backend 256 + 46 · frontend 63 |
 | 2026-12-02 | Claude Code (Opus 5.5) | S5-02 LlmExplainer + OutputGuardrail + revisão | backend 352 + 46 (offline) · frontend 63 |
+| 2026-12-03 | Claude Code (Opus 5.5) | S5-03 DELETE /me + revogação de JWT + auditoria de logs (LGPD) + revisão | backend 360 + 56 (offline) · frontend 63 |

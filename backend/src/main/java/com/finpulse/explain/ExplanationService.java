@@ -4,6 +4,7 @@ import com.finpulse.explain.Explanation.Block;
 import com.finpulse.explain.LlmClient.LlmCallException;
 import com.finpulse.explain.LlmClient.LlmReply;
 import com.finpulse.explain.OutputGuardrail.Draft;
+import com.finpulse.shared.event.UserDeleted;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import java.time.Clock;
@@ -18,6 +19,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Ponto único da camada de explicação (PRD §4.4). O template determinístico é sempre gerado. Quando a reescrita
@@ -180,6 +183,18 @@ public class ExplanationService {
             blocks.add(new Block(t.kind(), t.title(), paragraphs.get(i)));
         }
         return new Explanation(blocks, Explanation.Source.LLM);
+    }
+
+    /** Exclusão do usuário (LGPD): apaga a cota dele. O cache de explicações é anônimo (hash do plano) e fica. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    void onUserDeleted(UserDeleted event) {
+        quota.asMap().keySet().removeIf(k -> k.userId().equals(event.userId()));
+    }
+
+    /** Só para testes: cota já usada hoje pelo usuário. */
+    int quotaUsedToday(UUID userId) {
+        AtomicInteger used = quota.getIfPresent(new QuotaKey(userId, LocalDate.now(clock)));
+        return used == null ? 0 : used.get();
     }
 
     private boolean tryAcquire(UUID userId) {

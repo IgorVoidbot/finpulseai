@@ -23,6 +23,12 @@ public record JwtProperties(
         }
     }
 
+    @Override
+    public String toString() {
+        // Nunca expõe o segredo (ex.: em mensagens de erro de binding ou logs de configuração).
+        return "JwtProperties[secret=<oculto>, ttlMinutes=" + ttlMinutes + ", issuer=" + issuer + "]";
+    }
+
     public byte[] secretBytes() {
         return secret.getBytes(StandardCharsets.UTF_8);
     }

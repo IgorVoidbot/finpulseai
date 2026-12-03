@@ -2,6 +2,9 @@ services:
   postgres:
     image: postgres:17-alpine
     container_name: finpulse-postgres
+    # LGPD: em erro de constraint o PostgreSQL loga um DETAIL com os valores da linha (e-mail, valores).
+    # "terse" registra só o nível, o SQLSTATE e a mensagem.
+    command: ["postgres", "-c", "log_error_verbosity=terse"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-finpulse}
       POSTGRES_USER: ${POSTGRES_USER:-finpulse}

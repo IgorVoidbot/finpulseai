@@ -49,6 +49,12 @@ npm run dev        # http://localhost:5173 (encaminha /api para o backend em :80
 
 Com o backend em outra porta ou host: `VITE_BACKEND_URL=http://host:porta npm run dev`.
 
+## Privacidade (LGPD)
+
+- `DELETE /api/v1/me` apaga o usuário e todos os dados dele. Os tokens emitidos deixam de valer na hora.
+- Os logs nunca registram e-mail, senha, token, nomes de contas, descrições ou valores. O teste `LogPrivacyIT` garante isso.
+- **Em qualquer ambiente**, configure o PostgreSQL com `log_error_verbosity=terse` (o `docker-compose.yml` já faz isso). Sem essa opção, um erro de constraint grava no log do banco um `DETAIL` com os valores da linha (e-mail, valores).
+
 ## Testes
 
 ```bash
@@ -75,6 +81,7 @@ Todas as rotas, exceto cadastro, login e health, exigem `Authorization: Bearer <
 | GET | `/api/v1/plan/today?monthlyContribution=` | Plano do dia: Saldo Livre, plano de aporte (regras R0–R5), simulação de 1, 3 e 5 anos, indicadores de mercado e aviso educacional |
 | GET | `/api/v1/plan/simulation?monthlyContribution=` | Só a simulação (leve, para o slider): indicadores em cache + simulador, sem consultar cotações |
 | POST | `/api/v1/contributions` | "Já investi": `{contributionDate?, fromAccountId?, items:[{ticker, amount}` (renda fixa) ou `{ticker, quantity, unitPrice}` (renda variável)`]}`. Debita a conta corrente e atualiza a reserva e a carteira |
+| DELETE | `/api/v1/me` | **Exclusão total (LGPD)** → 204. Apaga o usuário e todos os dados dele em uma transação; os tokens emitidos passam a responder 401 na hora |
 
 Exemplo rápido:
 

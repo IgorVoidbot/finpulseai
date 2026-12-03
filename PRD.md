@@ -281,3 +281,5 @@ Prefixo `/api/v1`. Erros no formato RFC 9457 (`application/problem+json`).
 | 2026-12-02 | Resíduo de centavos e troco das cotas vão para a sobra em liquidez | A conservação fecha por construção, sem arredondamento posterior. |
 | 2026-12-02 | Gasto essencial mensal da meta de reserva = Σ médias diárias essenciais × 30 + contas fixas ativas | A reserva precisa cobrir também aluguel, luz etc., não só o consumo variável. |
 | 2026-12-02 | Reconciliação de conta fixa: valor ±5%, palavra-chave como palavra inteira, janela de 20 dias antes do vencimento | Equilibra falsos positivos e negativos sem exigir vínculo manual. |
+| 2026-12-03 | `DELETE /me` revoga os JWTs na hora: o token só vale se o usuário (`sub`) ainda existir (consulta com cache em memória, limpo após a exclusão) | JWT é stateless; sem a checagem, o token do usuário apagado valeria até o `exp`. |
+| 2026-12-03 | Após a exclusão, o cache de explicações por LLM (chave = hash do plano anônimo, sem `userId`) expira pelo TTL (até 24h) em vez de ser apagado | Não há como ligar a entrada ao usuário; o conteúdo é pseudonimizado e não identifica ninguém. |

@@ -11,6 +11,7 @@ import com.finpulse.account.AccountRepository;
 import com.finpulse.bill.RecurringBillRepository;
 import com.finpulse.config.TimeConfig;
 import com.finpulse.shared.event.FinancialDataChanged;
+import com.finpulse.shared.event.UserDeleted;
 import com.finpulse.shared.time.BankingCalendar;
 import com.finpulse.transaction.TransactionRepository;
 import com.finpulse.user.FinancialProfile;
@@ -123,6 +124,46 @@ class CashflowServiceTest {
         service.safeBalance(USER); // recalcula e cacheia
         service.safeBalance(USER); // servido do cache
         verify(profiles, times(2)).findById(USER);
+    }
+
+    @Test
+    void userDeletionDropsCacheAndGenerationOfThatUserOnly() {
+        UUID other = UUID.randomUUID();
+        stubEmptyUser(other);
+        service.safeBalance(USER);
+        service.safeBalance(other);
+
+        service.onUserDeleted(new UserDeleted(USER));
+
+        assertThat(service.isCached(USER)).isFalse();
+        assertThat(service.hasGeneration(USER)).isFalse();
+        assertThat(service.isCached(other)).isTrue();
+        assertThat(service.hasGeneration(other)).isTrue();
+        service.safeBalance(other);
+        verify(profiles, times(1)).findById(other); // o cache do outro usuário seguiu valendo
+    }
+
+    @Test
+    void readInFlightDuringUserDeletionDoesNotRepopulateCache() {
+        // O GET lê o banco; antes de gravar no cache, a exclusão do usuário comita.
+        when(profiles.findById(USER)).thenAnswer(inv -> {
+            service.onUserDeleted(new UserDeleted(USER));
+            return Optional.of(profile);
+        });
+
+        service.safeBalance(USER);
+
+        assertThat(service.isCached(USER)).isFalse();
+        assertThat(service.hasGeneration(USER)).isFalse();
+    }
+
+    private void stubEmptyUser(UUID id) {
+        FinancialProfile p = new FinancialProfile(id);
+        p.setPayday((short) 5);
+        when(profiles.findById(id)).thenReturn(Optional.of(p));
+        when(accounts.findAllByUserIdOrderByCreatedAtAsc(id)).thenReturn(List.of());
+        when(bills.findAllByUserIdAndActiveTrue(id)).thenReturn(List.of());
+        when(transactions.findEarliestOccurredOn(id)).thenReturn(Optional.empty());
     }
 
     @Test
