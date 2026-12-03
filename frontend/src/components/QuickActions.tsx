@@ -25,7 +25,7 @@ export function QuickActions({ onSaved }: { onSaved: (message: string) => void }
       </div>
       {modal === 'entry' && accounts.data && (
         <Modal title="Lançar gasto ou entrada" onClose={() => setModal(null)}>
-          <QuickEntryForm accounts={accounts.data} onDone={() => { setModal(null); onSaved('Lançamento salvo.'); }} />
+          <QuickEntryForm accounts={accounts.data} onDone={(message) => { setModal(null); onSaved(message); }} />
         </Modal>
       )}
       {modal === 'import' && accounts.data && (

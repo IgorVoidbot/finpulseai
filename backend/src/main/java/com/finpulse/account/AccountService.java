@@ -12,6 +12,7 @@ import java.util.UUID;
 import com.finpulse.shared.event.FinancialDataChanged;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -43,13 +44,25 @@ public class AccountService {
 
     @Transactional
     public AccountResponse update(UUID userId, UUID accountId, UpdateAccountRequest req) {
-        Account account = getOwned(userId, accountId);
+        // Lock: o UPDATE grava a linha inteira; sem ele, um ajuste concorrente (lançamento, aporte, OFX) se perde.
+        Account account = lockOwned(userId, accountId);
         validateCardDays(account.getType(), req.closingDay(), req.dueDay());
         account.rename(req.name().trim());
         account.updateBalance(Money.normalize(req.balance()));
         account.updateCardCycle(toShort(req.closingDay()), toShort(req.dueDay()));
         events.publishEvent(new FinancialDataChanged(userId));
         return AccountResponse.from(account);
+    }
+
+    /**
+     * Busca a conta do usuário com lock de escrita até o fim da transação (ajuste de saldo). Precisa ser a
+     * primeira leitura da conta na transação: se a entidade já estiver no contexto de persistência, o Hibernate
+     * devolve a instância em memória sem reler o saldo. Exige transação de escrita aberta pelo chamador.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Account lockOwned(UUID userId, UUID accountId) {
+        return accounts.findOwnedForUpdate(accountId, userId)
+                .orElseThrow(() -> new NotFoundException("Conta não encontrada."));
     }
 
     /** Carrega uma conta do usuário; conta inexistente ou de outro usuário → 404. */

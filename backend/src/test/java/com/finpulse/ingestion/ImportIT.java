@@ -102,6 +102,34 @@ class ImportIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$[0].balance").value("3210.75"));
     }
 
+    /** S6-03: o ajuste por lançamento manual não muda as regras de importação. */
+    @Test
+    void csvNeverChangesBalanceAndOfxStillOverwritesWithLedgerBalance() throws Exception {
+        String bearer = registerUser();
+        String account = createChecking(bearer); // 1.500,00
+        String today = java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")).toString();
+
+        upload(bearer, account, "extrato.csv", fixture("extrato-latin1.csv")).andExpect(status().isCreated());
+        mvc.perform(get("/api/v1/accounts").header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(jsonPath("$[0].balance").value("1500.00"));
+
+        mvc.perform(post("/api/v1/transactions").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("{'accountId':'%s','occurredOn':'%s','amount':'35.00','direction':'EXPENSE',"
+                                + "'description':'Cinema','category':'LEISURE'}", account, today)))
+                .andExpect(status().isCreated());
+        mvc.perform(get("/api/v1/accounts").header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(jsonPath("$[0].balance").value("1465.00"));
+
+        // OFX do dia substitui pelo LEDGERBAL (que já reflete o banco), sem somar nem descontar nada.
+        String ofx = OfxStatementParserTest.SGML_V1.replace("<DTASOF>20260331",
+                "<DTASOF>" + today.replace("-", ""));
+        upload(bearer, account, "extrato.ofx", ofx.getBytes(StandardCharsets.US_ASCII))
+                .andExpect(jsonPath("$.balanceUpdated").value(true));
+        mvc.perform(get("/api/v1/accounts").header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(jsonPath("$[0].balance").value("3210.75"));
+    }
+
     @Test
     void cardCsvInvertsPositiveExpensesByDefault() throws Exception {
         String bearer = registerUser();

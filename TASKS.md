@@ -62,6 +62,7 @@ Checklist executável. Regras:
 
 - [x] **S6-01** Tema "FinPulse Obsidian" (dark-first, vidro, fontes empacotadas), correção do teto do slider do simulador, layout do Início em grade, telas `/contas-fixas` (CRUD + status do ciclo) e `/configuracoes` (perfil, contas, exclusão de conta), e melhorias em Transações (busca, filtro por conta, resumo, toast). 100% frontend.
 - [x] **S6-02** Bug do loop no onboarding: o primeiro envio voltava ao formulário (guarda lendo o perfil antigo do cache). Cache sincronizado antes de navegar, guarda que espera a revalidação, trava contra envio duplo e teste ponta a ponta.
+- [x] **S6-03** Lançamento manual em conta corrente/reserva ajusta `accounts.balance` (lock pessimista, delta sem mover a data de confirmação); aporte passa a travar as contas e a usar delta; frontend invalida transações, contas, Saldo Livre, plano e simulação.
 
 ---
 
@@ -91,3 +92,8 @@ Checklist executável. Regras:
 - [ ] Confiança nos `X-Forwarded-*`: o Nginx anexa o `X-Forwarded-For` e preserva o `X-Forwarded-Proto` recebido (para funcionar atrás de um proxy TLS). Hoje nada usa o IP ou o esquema do cliente; qualquer regra futura por IP (rate limit) exige rever isso.
 - [ ] Heap do backend em 70% de 1 GB: sob carga, metaspace + threads podem estourar o limite do cgroup (OOM kill em vez de `OutOfMemoryError`). Medir; se preciso, baixar para 60–65% ou limitar `server.tomcat.threads.max`.
 - [ ] Modo Demo / Guest em 1 clique: perfil temporário pré-populado ou diagnóstico rápido de 4 perguntas sem cadastro/CSV para enviar o link no WhatsApp e validar com amigos.
+- [ ] **Lançamento no mesmo dia da confirmação do saldo (decisão de produto).** Hoje ajusta (regra inclusiva). Se a pessoa informou o saldo às 18h já contando o almoço das 12h e depois lança o almoço com a data de hoje, ele é descontado duas vezes. O mesmo vale para um OFX do dia seguido do lançamento manual da mesma compra. `occurredOn` não tem hora. Opções: perguntar no formulário quando a data for o dia da confirmação (flag `adjustBalance` no POST) ou guardar a hora do lançamento.
+- [ ] Casar lançamento manual com o mesmo gasto importado depois por CSV/OFX (mesma conta, data e valor). Hoje ficam duas transações: o saldo não é afetado, mas o histórico por categoria conta em dobro e deixa a projeção de essenciais pessimista.
+- [ ] Devolver `balanceAdjusted` na resposta do `POST /transactions`. Hoje a mensagem "Saldo da conta atualizado" é deduzida no frontend a partir da lista de contas em cache e pode errar se um OFX importado em outra aba mudou a data de confirmação.
+- [ ] Dois primeiros aportes simultâneos sem conta de reserva podem criar duas reservas: o `FOR UPDATE` trava as linhas existentes, mas não enxerga a reserva que a outra transação inseriu. Opções: índice único parcial (um RESERVE por usuário, via migration nova) ou trava no usuário.
+- [ ] `DELETE /me` concorrente com um aporte do mesmo usuário pode dar deadlock: o cascade apaga as contas na ordem física da tabela, e o aporte trava por id. O Postgres aborta uma das transações, então não corrompe nada, mas devolve um 500 esporádico. Opção: travar as contas por id antes do delete.

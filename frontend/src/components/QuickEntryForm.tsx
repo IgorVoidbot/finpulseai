@@ -6,7 +6,8 @@ import type { Account, TransactionCategory } from '../api/types';
 import { invalidateFinancialData } from '../lib/invalidate';
 import { CATEGORY_LABELS } from '../lib/labels';
 import { parseMoneyInput } from '../lib/moneyInput';
-import { todayInBrazil } from '../lib/today';
+import { formatDate } from '../lib/format';
+import { brazilDayOf, todayInBrazil } from '../lib/today';
 import { Alert } from './ui/Alert';
 import { Button } from './ui/Button';
 import { MoneyField } from './ui/MoneyField';
@@ -21,7 +22,18 @@ const CATEGORY_OPTIONS = [
 ];
 
 /** Lançamento rápido de gasto (ou entrada) do dia. */
-export function QuickEntryForm({ accounts, onDone }: { accounts: Account[]; onDone: () => void }) {
+/**
+ * Espelha a regra do backend (TransactionService.adjustsBalance) só para avisar a pessoa: conta corrente e
+ * reserva mudam de saldo, a menos que o lançamento seja anterior ao dia em que o saldo foi confirmado.
+ */
+function balanceEffect(account: Account | undefined, date: string): 'adjusts' | 'before-confirmation' | 'card' | 'none' {
+  if (!account || !date) return 'none';
+  if (account.type === 'CREDIT_CARD') return 'card';
+  if (account.type !== 'CHECKING' && account.type !== 'RESERVE') return 'none';
+  return date < brazilDayOf(account.balanceUpdatedAt) ? 'before-confirmation' : 'adjusts';
+}
+
+export function QuickEntryForm({ accounts, onDone }: { accounts: Account[]; onDone: (message: string) => void }) {
   const queryClient = useQueryClient();
   const usable = accounts.filter((a) => a.type !== 'INVESTMENT');
   const [accountId, setAccountId] = useState(usable.find((a) => a.type === 'CHECKING')?.id ?? usable[0]?.id ?? '');
@@ -31,12 +43,14 @@ export function QuickEntryForm({ accounts, onDone }: { accounts: Account[]; onDo
   const [date, setDate] = useState(todayInBrazil());
   const [category, setCategory] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const selected = usable.find((a) => a.id === accountId);
+  const effect = balanceEffect(selected, date);
 
   const save = useMutation({
     mutationFn: (body: Parameters<typeof transactionsApi.create>[0]) => transactionsApi.create(body),
     onSuccess: async () => {
       await invalidateFinancialData(queryClient);
-      onDone();
+      onDone(effect === 'adjusts' ? 'Lançamento salvo. Saldo da conta atualizado.' : 'Lançamento salvo.');
     },
     onError: (err) => { if (err instanceof ApiError) setErrors(err.fieldErrors); },
   });
@@ -77,6 +91,15 @@ export function QuickEntryForm({ accounts, onDone }: { accounts: Account[]; onDo
         <SelectField label="Conta" value={accountId} onChange={(e) => setAccountId(e.target.value)} error={errors.accountId}
           options={usable.map((a) => ({ value: a.id, label: a.name }))} />
       </div>
+      {effect === 'before-confirmation' && selected && (
+        <p className="rounded-lg border border-amber-400/20 bg-amber-400/[0.06] p-2 text-xs text-amber-100">
+          Este lançamento é anterior a {formatDate(brazilDayOf(selected.balanceUpdatedAt))}, quando o saldo de
+          {' '}{selected.name} foi informado: ele já está nesse saldo, então o saldo não muda.
+        </p>
+      )}
+      {effect === 'card' && (
+        <p className="text-xs text-slate-400">No cartão: entra na fatura e não altera o saldo da conta corrente.</p>
+      )}
       <SelectField label="Categoria" value={category} onChange={(e) => setCategory(e.target.value)} options={CATEGORY_OPTIONS} />
       <Button type="submit" block loading={save.isPending}>Salvar</Button>
     </form>

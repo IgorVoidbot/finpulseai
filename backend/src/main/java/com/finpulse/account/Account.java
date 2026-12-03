@@ -1,5 +1,6 @@
 package com.finpulse.account;
 
+import com.finpulse.shared.error.BusinessRuleException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -16,6 +17,9 @@ import org.hibernate.annotations.CreationTimestamp;
 @Entity
 @Table(name = "accounts")
 public class Account {
+
+    /** Limite da coluna accounts.balance (NUMERIC(19,2)): 17 dígitos inteiros. */
+    static final BigDecimal BALANCE_LIMIT = new BigDecimal("99999999999999999.99");
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -69,6 +73,20 @@ public class Account {
         this.balanceUpdatedAt = Instant.now();
     }
 
+    /**
+     * Soma um lançamento manual ao saldo sem mexer em {@code balanceUpdatedAt}: essa data marca a última
+     * <b>confirmação</b> do saldo (valor informado, OFX, aporte) e é a referência para decidir se um lançamento
+     * já está contido no saldo e se um OFX pode sobrescrevê-lo. Use com a conta travada
+     * ({@code AccountService.lockOwned} / {@code AccountRepository.findAllOwnedForUpdate}).
+     */
+    public void applyDelta(BigDecimal delta) {
+        BigDecimal next = this.balance.add(delta);
+        if (next.abs().compareTo(BALANCE_LIMIT) > 0) {
+            throw new BusinessRuleException("O saldo da conta ficaria fora do limite permitido.");
+        }
+        this.balance = next;
+    }
+
     public void updateCardCycle(Short closingDay, Short dueDay) {
         this.closingDay = closingDay;
         this.dueDay = dueDay;
@@ -96,6 +114,10 @@ public class Account {
 
     public Instant getBalanceUpdatedAt() {
         return balanceUpdatedAt;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
     }
 
     public Short getClosingDay() {

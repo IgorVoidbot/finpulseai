@@ -5,13 +5,24 @@
 ## Estado atual
 
 - **Fase:** MVP concluído (Sprints 1 a 5) + Sprint 6 (polimento do frontend)
-- **Sprint atual:** 6. S6-01 e S6-02 concluídas
-- **Última tarefa concluída:** S6-02 (bug do loop no onboarding)
-- **Próxima tarefa imediata:** escolher no "Backlog descoberto" do `TASKS.md` (sugestões: status de conta fixa e busca de transações no backend, reautenticação antes do `DELETE /me`, CSP).
-- **Status dos testes:** frontend 84 testes + lint + build OK (2026-12-03). Backend não foi alterado na Sprint 6 (último `./mvnw verify`: 360 de unidade + 56 de integração, offline).
+- **Sprint atual:** 6. S6-01 a S6-03 concluídas
+- **Última tarefa concluída:** S6-03 (lançamento manual atualiza o saldo da conta)
+- **Próxima tarefa imediata:** decidir a regra do lançamento no mesmo dia da confirmação do saldo (backlog). Depois, escolher no "Backlog descoberto" do `TASKS.md`.
+- **Status dos testes:** `./mvnw verify` → 362 de unidade + 66 de integração, offline · frontend 86 testes + lint + build OK (2026-12-03).
 - **Repositório:** `origin` = https://github.com/IgorVoidbot/finpulseai (branch `main`), um commit por tarefa.
 
 ### Notas da Sprint 6
+- **S6-03 (lançamento manual atualiza o saldo):**
+  - **Regra:** `POST /transactions` em conta **corrente ou reserva** ajusta `accounts.balance` na mesma transação do banco (gasto subtrai, entrada soma). Cartão de crédito (vai para a fatura) e investimento não mudam saldo. Importações não mudaram: OFX sobrescreve com o LEDGERBAL e CSV não altera saldo. Não há endpoint de edição de valor nem exclusão de transação (só `PATCH` de categoria), então não existe estorno a fazer.
+  - **`balance_updated_at` = última confirmação do saldo** (valor informado ou OFX). O ajuste é um delta (`Account.applyDelta`) e **não** move essa data. Um lançamento com data anterior ao dia (Brasília) da confirmação já está contido no saldo informado e não ajusta (evita contagem dupla); o mesmo dia ajusta (regra inclusiva, ver backlog). O formulário avisa nos dois casos e também no cartão.
+  - **Concorrência:** `createManual` trava a conta com `SELECT ... FOR UPDATE` (`findOwnedForUpdate`). Sem o lock, 12 lançamentos simultâneos perdiam 10 (997,00 em vez de 982,00).
+  - **Correções pedidas pela revisão** (a primeira passada reprovou):
+    1. O aporte lia as contas sem lock e gravava o valor absoluto, apagando um lançamento manual concorrente. Agora `ContributionService.confirm` faz `findAllOwnedForUpdate` (todas as contas do usuário, ordem por id, sem deadlock) como **primeira** leitura das contas. Se a entidade já estiver no contexto de persistência, o Hibernate devolve a instância em memória sem reler o saldo, mesmo com `FOR UPDATE`. Teste paralelo aporte × manual: 980,00 sem o lock, 908,00 com ele.
+    2. O aporte usava `updateBalance` e movia a data de confirmação, o que fazia um gasto manual anterior ao aporte ser ignorado. Agora usa delta. O limite de `NUMERIC(19,2)` fica dentro de `applyDelta` (422, com rollback da transação).
+    3. `@Transactional(readOnly = true)` estava no método errado; `lockOwned` agora exige transação (`MANDATORY`).
+    - Segunda revisão: **aprovado**. Aplicados os menores: o OFX (`ImportService`) e o `PUT /accounts/{id}` também travam a conta. Sem isso, um OFX podia decidir com um `balanceUpdatedAt` velho, e o UPDATE de linha inteira desfazia ajustes concorrentes. Para o backlog: reserva duplicada em aportes simultâneos e deadlock raro de `DELETE /me` × aporte.
+  - **Frontend:** `invalidateFinancialData` inclui `simulation` (lista em `FINANCIAL_QUERY_KEYS`). O Início reflete o lançamento sem F5; mensagem "Saldo da conta atualizado" quando há ajuste.
+  - **Testes:** `ManualBalanceIT` (9: entrada/saída mudando conta, Saldo Livre e plano com cache aquecido; reserva sim, cartão e investimento não; data anterior; concorrência; aporte × manual; aporte não confirma; limite; isolamento), `BalanceAdjustmentRuleTest` (fronteira de fuso), `ImportIT` (CSV não muda saldo; OFX do dia continua sobrescrevendo após um manual), `DashboardPage.test` (invalidação explícita das 5 chaves; aviso de data anterior). Cada defesa principal foi conferida removendo-a.
 - **S6-02 (loop no onboarding, 100% frontend):**
   - **Causa:** o `OnboardingGate` lê `['profile']` do cache. No fim do onboarding, `invalidateQueries()` só refaz queries **ativas**, e a do perfil não tem observador nessa tela: fica só marcada como velha. Ao navegar para `/`, o guarda recebia na hora o perfil antigo (`onboardingComplete: false`, `isSuccess`) e redirecionava de volta antes de o refetch terminar. No segundo envio o cache já estava certo, por isso "funcionava".
   - **Correção em 3 camadas:**
@@ -149,3 +160,4 @@
 | 2026-12-03 | Claude Code (Opus 5.5) | S5-04 Docker (multi-stage, compose, Nginx), .env.example e README finais + smoke test + revisão. **MVP concluído** | backend 360 + 56 · frontend 63 · smoke OK |
 | 2026-12-03 | Claude Code (Opus 5.5) | S6-01 FinPulse Obsidian (tema, slider, Contas fixas, Configurações, Transações) | frontend 81 + lint + build · backend inalterado |
 | 2026-12-03 | Claude Code (Opus 5.5) | S6-02 Loop no onboarding (cache do guarda, revalidação, envio duplo) + teste ponta a ponta | frontend 84 + lint + build · backend inalterado |
+| 2026-12-03 | Claude Code (Opus 5.5) | S6-03 Lançamento manual ajusta saldo (lock, delta), aporte com lock + delta, invalidação no frontend + 2 revisões | backend 362 + 66 (offline) · frontend 86 |

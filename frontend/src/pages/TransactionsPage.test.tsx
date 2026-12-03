@@ -67,7 +67,8 @@ describe('TransactionsPage', () => {
     await userEvent.type(within(dialog).getByLabelText('Descrição'), 'Padaria');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
 
-    expect(await screen.findByText('Lançamento salvo.')).toBeInTheDocument();
+    // Conta corrente confirmada em 10/03/2026 e lançamento com a data de hoje: o saldo da conta muda.
+    expect(await screen.findByText('Lançamento salvo. Saldo da conta atualizado.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(posted).toMatchObject({ accountId: 'acc-1', amount: '12.50', direction: 'EXPENSE', description: 'Padaria' });
     expect((posted as unknown as { occurredOn: string }).occurredOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);

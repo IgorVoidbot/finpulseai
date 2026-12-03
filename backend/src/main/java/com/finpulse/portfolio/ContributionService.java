@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -64,8 +65,12 @@ public class ContributionService {
         if (date.isAfter(LocalDate.now(clock))) {
             throw new BusinessRuleException("A data do aporte não pode estar no futuro.");
         }
-        List<Account> userAccounts = accounts.findAllByUserIdOrderByCreatedAtAsc(userId);
-        Account from = resolveFromAccount(userId, req.fromAccountId(), userAccounts);
+        // Trava todas as contas do usuário ANTES de qualquer outra leitura delas: serializa com lançamentos
+        // manuais e outros aportes (sem atualização perdida) e garante saldo relido do banco. Depois reordena
+        // pela criação, que é o critério de "primeira corrente/reserva".
+        List<Account> userAccounts = new ArrayList<>(accounts.findAllOwnedForUpdate(userId));
+        userAccounts.sort(Comparator.comparing(Account::getCreatedAt));
+        Account from = resolveFromAccount(req.fromAccountId(), userAccounts);
 
         Set<String> seen = new HashSet<>();
         List<ContributionItem> items = new ArrayList<>();
@@ -112,16 +117,19 @@ public class ContributionService {
                 items));
         BigDecimal reserveBalance = applyToReserve(userId, userAccounts, toReserve);
         if (from != null) {
-            from.updateBalance(from.getBalance().subtract(saved.getTotalAmount()));
+            // Delta, não "confirmação": o aporte deriva do saldo anterior e não move balanceUpdatedAt (senão um
+            // gasto manual com data anterior ao aporte seria tratado como já contido no saldo).
+            from.applyDelta(saved.getTotalAmount().negate());
         }
         events.publishEvent(new FinancialDataChanged(userId));
         return new ContributionResponse(saved.getId(), date, saved.getTotalAmount(), responses,
                 from == null ? null : from.getId(), from == null ? null : from.getBalance(), reserveBalance);
     }
 
-    private Account resolveFromAccount(UUID userId, UUID fromAccountId, List<Account> userAccounts) {
+    private Account resolveFromAccount(UUID fromAccountId, List<Account> userAccounts) {
         if (fromAccountId != null) {
-            Account a = accounts.findByIdAndUserId(fromAccountId, userId)
+            // Já travada e carregada pelo findAllOwnedForUpdate (só contas do usuário).
+            Account a = userAccounts.stream().filter(acc -> acc.getId().equals(fromAccountId)).findFirst()
                     .orElseThrow(() -> new NotFoundException("Conta não encontrada."));
             if (a.getType() != AccountType.CHECKING) {
                 throw new BusinessRuleException("O aporte deve sair de uma conta corrente.");
@@ -139,7 +147,7 @@ public class ContributionService {
                 reserve = accounts.save(new Account(userId, DEFAULT_RESERVE_NAME, AccountType.RESERVE, Money.ZERO,
                         null, null));
             }
-            reserve.updateBalance(reserve.getBalance().add(amount));
+            reserve.applyDelta(amount);
         }
         return reserve == null ? null : reserve.getBalance();
     }

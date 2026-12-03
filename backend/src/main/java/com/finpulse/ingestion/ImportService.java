@@ -73,7 +73,9 @@ public class ImportService {
         if (content == null || content.length == 0) {
             throw new BusinessRuleException("O arquivo está vazio.");
         }
-        Account account = accountService.getOwned(userId, accountId);
+        // Lock: a decisão de sobrescrever pelo LEDGERBAL usa balanceUpdatedAt, que não pode mudar no meio
+        // (confirmação de saldo ou lançamento manual concorrentes).
+        Account account = accountService.lockOwned(userId, accountId);
         String text = TextDecoder.decode(content);
         ImportFormat effectiveFormat = format != null ? format : detect(text);
         boolean invert = positiveIsExpense != null ? positiveIsExpense : account.getType() == AccountType.CREDIT_CARD;
