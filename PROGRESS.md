@@ -5,13 +5,20 @@
 ## Estado atual
 
 - **Fase:** MVP concluído (Sprints 1 a 5) + Sprint 6 (polimento do frontend)
-- **Sprint atual:** 6. S6-01 concluída
-- **Última tarefa concluída:** S6-01 (tema FinPulse Obsidian, bug do slider, Contas fixas, Configurações, Transações)
+- **Sprint atual:** 6. S6-01 e S6-02 concluídas
+- **Última tarefa concluída:** S6-02 (bug do loop no onboarding)
 - **Próxima tarefa imediata:** escolher no "Backlog descoberto" do `TASKS.md` (sugestões: status de conta fixa e busca de transações no backend, reautenticação antes do `DELETE /me`, CSP).
-- **Status dos testes:** frontend 81 testes + lint + build OK (2026-12-03). Backend não foi alterado na S6-01 (último `./mvnw verify`: 360 de unidade + 56 de integração, offline).
+- **Status dos testes:** frontend 84 testes + lint + build OK (2026-12-03). Backend não foi alterado na Sprint 6 (último `./mvnw verify`: 360 de unidade + 56 de integração, offline).
 - **Repositório:** `origin` = https://github.com/IgorVoidbot/finpulseai (branch `main`), um commit por tarefa.
 
 ### Notas da Sprint 6
+- **S6-02 (loop no onboarding, 100% frontend):**
+  - **Causa:** o `OnboardingGate` lê `['profile']` do cache. No fim do onboarding, `invalidateQueries()` só refaz queries **ativas**, e a do perfil não tem observador nessa tela: fica só marcada como velha. Ao navegar para `/`, o guarda recebia na hora o perfil antigo (`onboardingComplete: false`, `isSuccess`) e redirecionava de volta antes de o refetch terminar. No segundo envio o cache já estava certo, por isso "funcionava".
+  - **Correção em 3 camadas:**
+    1. `OnboardingPage`: antes do `navigate`, grava no cache o perfil devolvido pelo `PUT` e a lista de contas relida (`setQueryData`), e remove `safe-balance`, `plan`, `simulation`, `transactions` e `bills` (calculados sem perfil; o Início busca do zero). Se o servidor responder `onboardingComplete: false`, mostra erro em vez de navegar.
+    2. `OnboardingGate`: só redireciona para o onboarding com um "incompleto" confirmado. Se o dado do cache estiver sendo revalidado (`isFetching`), mostra o carregamento e espera.
+    3. Trava síncrona (`useRef`) contra envio duplo: o `saving` só desabilita o botão na próxima renderização, e o `submit` do form (Enter) ignora botão desabilitado. A idempotência de falha parcial já existia (relista as contas e atualiza a corrente em vez de criar) e agora tem teste.
+  - **Testes (`OnboardingFlow.test.tsx`, com `AppRoutes` real e backend falso com estado):** usuário novo envia uma vez (com submit duplo) → Início, continua lá após revalidações, 1 `PUT /profile` e exatamente 1 corrente + 1 reserva; falha no `POST` da reserva → nova tentativa atualiza a corrente (1 `PUT`) sem duplicar; guarda com cache "incompleto" + revalidação pendente não redireciona. Cada teste foi conferido removendo a defesa correspondente (falha sem ela). O teste ponta a ponta reproduzia o bug antes da correção.
 - **S6-01 (100% frontend, nenhum endpoint alterado):**
   - **Tema:** fundo `#060913` com grade de 48 px e dois brilhos fixos (esmeralda e ciano/índigo); cartões de vidro (`GLASS` em `ui/Card.tsx`); navbar de vidro com pílula ativa luminosa; barra de abas inferior no celular (4 itens) e "Sair" no topo. Fontes **empacotadas** via `@fontsource-variable` (Plus Jakarta Sans e JetBrains Mono): nada de Google Fonts, funciona offline e não chama terceiros. `.tabular` = mono + `tabular-nums`. Texto informativo nunca abaixo de `slate-400` (AA). Animações `animate-rise`/`shimmer` desligadas com `prefers-reduced-motion`.
   - **Bug do slider:** o teto era fixo em R$ 2.000 e o valor inicial era cortado nele, enquanto o gráfico mostrava a projeção do aporte real (ex.: 4.464,08). Agora `sliderMax = max(2000, ceil(valor/100)*100)` (`lib/slider.ts`) e, até o usuário mexer, o rótulo e a consulta usam a string exata do plano. Trilho com preenchimento em gradiente (`.fp-range` + `--fill`).
@@ -141,3 +148,4 @@
 | 2026-12-03 | Claude Code (Opus 5.5) | S5-03 DELETE /me + revogação de JWT + auditoria de logs (LGPD) + revisão | backend 360 + 56 (offline) · frontend 63 |
 | 2026-12-03 | Claude Code (Opus 5.5) | S5-04 Docker (multi-stage, compose, Nginx), .env.example e README finais + smoke test + revisão. **MVP concluído** | backend 360 + 56 · frontend 63 · smoke OK |
 | 2026-12-03 | Claude Code (Opus 5.5) | S6-01 FinPulse Obsidian (tema, slider, Contas fixas, Configurações, Transações) | frontend 81 + lint + build · backend inalterado |
+| 2026-12-03 | Claude Code (Opus 5.5) | S6-02 Loop no onboarding (cache do guarda, revalidação, envio duplo) + teste ponta a ponta | frontend 84 + lint + build · backend inalterado |

@@ -61,6 +61,7 @@ Checklist executável. Regras:
 ## Sprint 6 — Polimento visual e UX do frontend
 
 - [x] **S6-01** Tema "FinPulse Obsidian" (dark-first, vidro, fontes empacotadas), correção do teto do slider do simulador, layout do Início em grade, telas `/contas-fixas` (CRUD + status do ciclo) e `/configuracoes` (perfil, contas, exclusão de conta), e melhorias em Transações (busca, filtro por conta, resumo, toast). 100% frontend.
+- [x] **S6-02** Bug do loop no onboarding: o primeiro envio voltava ao formulário (guarda lendo o perfil antigo do cache). Cache sincronizado antes de navegar, guarda que espera a revalidação, trava contra envio duplo e teste ponta a ponta.
 
 ---
 

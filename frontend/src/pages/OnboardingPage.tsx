@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiError } from '../api/client';
 import { accountsApi, profileApi } from '../api/endpoints';
@@ -33,6 +33,8 @@ export function OnboardingPage() {
   const [errors, setErrors] = useState<Errors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Trava síncrona contra clique duplo: o estado `saving` só desabilita o botão na próxima renderização.
+  const submitting = useRef(false);
 
   const [salary, setSalary] = useState('');
   const [payday, setPayday] = useState('');
@@ -86,11 +88,13 @@ export function OnboardingPage() {
   const optionalMoney = (t: string) => (t.trim() ? parseMoneyInput(t) : null);
 
   async function submit() {
+    if (submitting.current) return;
+    submitting.current = true;
     setSaving(true);
     setSubmitError(null);
     try {
       const existing = await accountsApi.list();
-      await profileApi.update({
+      const profile = await profileApi.update({
         netSalary: parseMoneyInput(salary) as string,
         payday: parseDay(payday) as number,
         estimateGroceriesMonthly: optionalMoney(groceries),
@@ -98,7 +102,8 @@ export function OnboardingPage() {
         estimateTransportMonthly: optionalMoney(transport),
         estimateHealthMonthly: optionalMoney(health),
       });
-      // Idempotente: se a pessoa já tinha contas (ex.: repetiu o onboarding), atualiza em vez de duplicar.
+      // Idempotente: se a pessoa já tinha contas (repetiu o onboarding ou um envio anterior falhou no meio),
+      // atualiza em vez de duplicar.
       const checkingBalance = parseMoneyInput(checking, { allowNegative: true }) as string;
       const currentChecking = existing.find((a) => a.type === 'CHECKING');
       if (currentChecking) {
@@ -114,11 +119,22 @@ export function OnboardingPage() {
         await accountsApi.create({ name: cardName.trim(), type: 'CREDIT_CARD',
           closingDay: parseDay(closingDay) as number, dueDay: parseDay(dueDay) as number });
       }
-      await queryClient.invalidateQueries();
+      if (!profile.onboardingComplete) {
+        throw new Error('perfil ainda incompleto');
+      }
+      // Antes de navegar, o cache já precisa refletir o servidor. invalidateQueries() não basta: ele só refaz
+      // queries ativas, e a do perfil não está ativa aqui. O guarda do Início leria o perfil antigo
+      // (onboardingComplete=false) e devolveria a pessoa para cá.
+      queryClient.setQueryData(['profile'], profile);
+      queryClient.setQueryData(['accounts'], await accountsApi.list());
+      // Saldo Livre, plano e afins foram calculados sem perfil/contas: descarta para o Início buscar do zero.
+      for (const key of ['safe-balance', 'plan', 'simulation', 'transactions', 'bills']) {
+        queryClient.removeQueries({ queryKey: [key] });
+      }
       navigate('/', { replace: true });
     } catch (err) {
       setSubmitError(err instanceof ApiError ? err.message : 'Não foi possível salvar. Tente novamente.');
-    } finally {
+      submitting.current = false;
       setSaving(false);
     }
   }
