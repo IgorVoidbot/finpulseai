@@ -4,14 +4,45 @@
 
 ## Estado atual
 
-- **Fase:** MVP
-- **Sprint atual:** Sprint 5 (S5-01, S5-02 e S5-03 concluídas)
-- **Última tarefa concluída:** S5-03 (`DELETE /me` LGPD com revogação imediata do JWT + auditoria de logs sem PII)
-- **Próxima tarefa imediata:** S5-04 `docker-compose.yml` completo (backend + frontend + postgres), Dockerfiles multi-stage, `README.md` final
-- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 360 de unidade + 56 de integração (backend), 100% offline · 63 testes (frontend, sem alteração nesta tarefa) (2026-12-03)
+- **Fase:** MVP concluído (Sprints 1 a 5)
+- **Sprint atual:** nenhuma em andamento. Todas as tarefas S1–S5 estão `[x]`
+- **Última tarefa concluída:** S5-04 (Dockerfiles multi-stage, docker-compose completo, `.env.example` e README finais)
+- **Próxima tarefa imediata:** escolher no "Backlog descoberto" do `TASKS.md` (sugestões: prazo total das cotações da Brapi, CSP, botão de exclusão de conta no frontend). Itens da v2 exigem revisão do PRD (§5.2).
+- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 360 de unidade + 56 de integração, 100% offline · frontend 63 testes + lint + build OK · smoke test do `docker compose` OK (2026-12-03)
 - **Repositório:** `origin` = https://github.com/IgorVoidbot/finpulseai (branch `main`), um commit por tarefa.
 
 ### Notas da Sprint 5
+- **S5-04 (empacotamento):**
+  - **`backend/Dockerfile`:** `eclipse-temurin:25-jdk-alpine` → `25-jre-alpine`. As dependências ficam numa camada própria (`dependency:go-offline` com cache BuildKit do `~/.m2`). Build com `-Dmaven.test.skip=true` e `src/test` fora do contexto (os testes exigem Docker). Camadas extraídas com `-Djarmode=tools extract --layers`. Usuário `finpulse` sem root. `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=70.0 -XX:+ExitOnOutOfMemoryError`. `HEALTHCHECK` via `wget` em `/actuator/health` (exige `"status":"UP"`).
+  - **`frontend/Dockerfile`:** `node:22-alpine` (`npm ci` com cache, `COPY` só de `index.html`, `tsconfig.json`, `vite.config.ts` e `src/`) → `nginxinc/nginx-unprivileged:1.29-alpine` (uid 101, porta 8080). `ARG VITE_API_BASE_URL=/api/v1`; o `client.ts` usa `import.meta.env.VITE_API_BASE_URL || '/api/v1'`.
+  - **Nginx (`frontend/nginx/`):**
+    - SPA com `try_files` e `absolute_redirect off`.
+    - `/api/` → backend com `proxy_read_timeout 30s`; a exceção é `= /api/v1/plan/today`, com 120 s (ver backlog).
+    - `resolver 127.0.0.11` + `proxy_pass` por variável: recriar só o backend não deixa o proxy em 502 (testado).
+    - Headers de segurança em snippet incluído nas locations com `add_header`. O `/api/` não herda nada e usa os headers do Spring Security.
+    - Log sem query string, sem user-agent e com o IP truncado (/24 ou /48).
+  - **CORS atrás do proxy (bug pego no smoke test):** o browser manda `Origin: http://host:PORTA`. Sem `X-Forwarded-Port`, o RemoteIpValve (`SERVER_FORWARD_HEADERS_STRATEGY=native`) assume 80, a origem calculada difere e o Spring devolve **403 em todo POST**. Agora o Nginx repassa a porta (extraída do `Host` por `map`) e o protocolo (preserva o `X-Forwarded-Proto` de um proxy TLS anterior). Testados: localhost:18080, atrás de "HTTPS" simulado e origem estranha (continua 403).
+  - **docker-compose.yml:**
+    - Postgres 17 com `terse` e volume `pgdata`, exposto só em `127.0.0.1:POSTGRES_PORT`.
+    - Backend sem porta publicada; frontend em `${FRONTEND_BIND:-0.0.0.0}:${FRONTEND_PORT:-8080}`.
+    - `depends_on: condition: service_healthy` em cadeia.
+    - Limites de memória: 512M / 1G / 128M. Logs `json-file` com 3 × 10 MB.
+    - O `container_name` fixo saiu: o contêiner de dev é recriado com nome novo, mas o volume `financas_pgdata` é o mesmo.
+    - `JWT_SECRET` sem `:?`, para `up -d postgres` funcionar sem ele (o backend recusa vazio/curto).
+    - `BRAPI_BATCH_SIZE` passou a ter padrão 1 também no `application.yml`.
+  - **Smoke test:** feito com env dummy via `--env-file` (o `.env` real não é carregado), projeto `finpulse-smoke`, portas 18080/15432 e override apontando BCB/Brapi/LLM para `127.0.0.1:9`. Verificado:
+    - os 3 serviços `healthy`; SPA e deep link;
+    - cadastro → login → perfil → conta → import CSV → Saldo Livre → `DELETE /me` → token antigo 401;
+    - logs dos 3 serviços sem e-mail, token, query string ou valores, e zero chamada externa;
+    - `terse` comprovado (o e-mail não aparece no log do servidor numa violação de unicidade);
+    - heap de ≈ 718 MiB.
+    - No fim, `down -v --rmi local`.
+  - **Revisão (reviewer):** aprovado com ressalvas. Aplicado:
+    - resolver dinâmico, `FRONTEND_BIND` e TLS obrigatório no README, timeout de 120 s no plano;
+    - `absolute_redirect off`, IP truncado e rotação de logs, `BRAPI_BATCH_SIZE` alinhado, `JWT_SECRET` sem `:?`;
+    - `COPY` seletivo e notas de dev no README (senha do volume, `DB_PASSWORD` = `POSTGRES_PASSWORD`).
+    - Mantido por pedido explícito: `MaxRAMPercentage=70` (risco anotado no backlog).
+    - No backlog: prazo total das cotações, CSP e confiança nos `X-Forwarded-*`.
 - **S5-03 (exclusão LGPD):** `DELETE /api/v1/me` → 204 (`user/MeController` + `UserDeletionService`). É um `delete from User` só, em transação: todas as FKs para `users` têm `ON DELETE CASCADE` e apagam perfil, contas, transações, lotes, contas fixas, regras, posições, aportes e itens. `asset_catalog` e `market_snapshots` não são tocadas. Publica `UserDeleted`, tratado **após o commit** por:
   - `ActiveUsers`: tira o usuário do cache de existência (Caffeine, 10 min).
   - `CashflowService`: remove o cache e a geração. O `compute` não regrava o cache se a geração sumiu durante a leitura.
@@ -96,3 +127,4 @@
 | 2026-12-02 | Claude Code (Opus 5.5) | S5-01 TemplateExplainer + revisão | backend 256 + 46 · frontend 63 |
 | 2026-12-02 | Claude Code (Opus 5.5) | S5-02 LlmExplainer + OutputGuardrail + revisão | backend 352 + 46 (offline) · frontend 63 |
 | 2026-12-03 | Claude Code (Opus 5.5) | S5-03 DELETE /me + revogação de JWT + auditoria de logs (LGPD) + revisão | backend 360 + 56 (offline) · frontend 63 |
+| 2026-12-03 | Claude Code (Opus 5.5) | S5-04 Docker (multi-stage, compose, Nginx), .env.example e README finais + smoke test + revisão. **MVP concluído** | backend 360 + 56 · frontend 63 · smoke OK |

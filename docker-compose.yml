@@ -1,16 +1,30 @@
+# FinPulse AI — stack completa: docker compose up --build -d
+
+# Logs do Docker com rotação (retenção limitada, LGPD): 3 arquivos de 10 MB por serviço.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Variáveis no .env (veja .env.example). Memória total limitada a ~1,7 GB (cabe numa VPS de 2 a 4 GB).
+#
+# Só o frontend fica exposto. Ele serve a SPA e encaminha /api/ ao backend pela rede interna.
+# O Postgres só escuta em 127.0.0.1 (para rodar o backend fora do Docker em desenvolvimento).
+
 services:
   postgres:
     image: postgres:17-alpine
-    container_name: finpulse-postgres
+    logging: *logging
     # LGPD: em erro de constraint o PostgreSQL loga um DETAIL com os valores da linha (e-mail, valores).
-    # "terse" registra só o nível, o SQLSTATE e a mensagem.
+    # "terse" registra só o nível, o SQLSTATE e a mensagem. Obrigatório em qualquer ambiente.
     command: ["postgres", "-c", "log_error_verbosity=terse"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-finpulse}
       POSTGRES_USER: ${POSTGRES_USER:-finpulse}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -18,9 +32,65 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     restart: unless-stopped
 
-  # backend e frontend entram na S5-04
+  backend:
+    build: ./backend
+    logging: *logging
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-finpulse}
+      DB_USERNAME: ${POSTGRES_USER:-finpulse}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      # Sem ":?": "docker compose up -d postgres" funciona sem ela. Vazia ou curta, o backend não sobe e o log
+      # dele explica (defina JWT_SECRET; gere com openssl rand -base64 48).
+      JWT_SECRET: ${JWT_SECRET:-}
+      JWT_TTL_MINUTES: ${JWT_TTL_MINUTES:-60}
+      IMPORT_MAX_FILE_SIZE: ${IMPORT_MAX_FILE_SIZE:-5MB}
+      BRAPI_TOKEN: ${BRAPI_TOKEN:-}
+      BRAPI_BATCH_SIZE: ${BRAPI_BATCH_SIZE:-1}
+      # Só importa se o frontend for servido de outra origem: pelo Nginx a API é da mesma origem.
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+      APP_AI_EXPLAINER_ENABLED: ${APP_AI_EXPLAINER_ENABLED:-false}
+      AI_BASE_URL: ${AI_BASE_URL:-https://api.deepseek.com}
+      AI_MODEL: ${AI_MODEL:-deepseek-chat}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_DAILY_QUOTA: ${AI_DAILY_QUOTA:-10}
+      # Confia nos X-Forwarded-* só de proxies da rede interna (RemoteIpValve do Tomcat).
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+    # Sem portas publicadas: o backend só é acessível pelo frontend (rede interna do compose).
+    # Healthcheck: /actuator/health, definido no backend/Dockerfile.
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Rota relativa (padrão): o Nginx encaminha /api/ ao backend. Só mude para servir a API em outra origem.
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
+    logging: *logging
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      # Com um proxy TLS na mesma máquina, use FRONTEND_BIND=127.0.0.1 (senão a porta fica aberta em HTTP puro;
+      # o Docker ignora o ufw).
+      - "${FRONTEND_BIND:-0.0.0.0}:${FRONTEND_PORT:-8080}:8080"
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    restart: unless-stopped
 
 volumes:
   pgdata:

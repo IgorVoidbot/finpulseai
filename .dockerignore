@@ -1,0 +1,17 @@
+# Só vale se alguém usar a raiz como contexto de build (o compose usa backend/ e frontend/, com .dockerignore próprio).
+# Mesmo assim, nada sensível entra.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+.git
+.idea
+.vscode
+.claude
+*.iml
+**/target
+**/node_modules
+**/dist
+**/coverage
+**/*.log

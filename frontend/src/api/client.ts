@@ -52,7 +52,8 @@ export interface RequestOptions {
   signal?: AbortSignal;
 }
 
-export const API_BASE = '/api/v1';
+/** Rota relativa por padrão (Vite em dev e Nginx em produção encaminham /api ao backend). */
+export const API_BASE: string = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, form, auth = true, signal } = options;

@@ -45,7 +45,7 @@ finpulse:
     brapi:
       base-url: https://brapi.dev
       token: ${BRAPI_TOKEN:}
-      batch-size: ${BRAPI_BATCH_SIZE:10}
+      batch-size: ${BRAPI_BATCH_SIZE:1}
       max-attempts: 3
       backoff: 300ms
       connect-timeout: 3s

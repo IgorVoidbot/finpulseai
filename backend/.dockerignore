@@ -1,0 +1,12 @@
+# Segredos e lixo nunca entram na imagem.
+.env
+.env.*
+**/.env
+.git
+.idea
+.vscode
+*.iml
+target/
+# A imagem não roda testes (eles exigem Docker para o Testcontainers): rode ./mvnw verify antes.
+src/test/
+*.log

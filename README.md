@@ -1,66 +1,139 @@
 # FinPulse AI
 
-Analisador de fluxo de caixa que calcula o **Saldo Livre Real** (quanto dá para investir hoje sem comprometer faturas, contas e gastos essenciais até o próximo salário) e o transforma em um **plano educacional de microaporte**.
+Analisador de fluxo de caixa que calcula o **Saldo Livre Real** (quanto dá para investir hoje sem comprometer faturas, contas e gastos essenciais até o próximo salário) e o transforma em um **plano educacional de microaporte**: reserva de emergência primeiro, diversificação depois, explicado em linguagem simples.
 
-> Conteúdo educacional. Não é recomendação de investimento (ver `PRD.md` §8).
+> **Aviso educacional (CVM):** conteúdo educacional. Não é recomendação de investimento. Avalie com um profissional certificado. O plano é apresentado por **classe de ativo**; os tickers aparecem só como exemplos ilustrativos da classe. O app não executa ordens, não custodia recursos e não promete rentabilidade (Resoluções CVM 19 e 20; `PRD.md` §8).
 
 | Documento | Para quê |
 | :--- | :--- |
-| [`PRD.md`](PRD.md) | O quê e por quê: especificação dos motores, invariantes, arquitetura |
-| [`TASKS.md`](TASKS.md) | Checklist de sprints |
+| [`PRD.md`](PRD.md) | O quê e por quê: especificação dos motores, invariantes, arquitetura, registro de decisões |
+| [`TASKS.md`](TASKS.md) | Checklist de sprints e backlog |
 | [`PROGRESS.md`](PROGRESS.md) | Onde a última sessão parou (handoff entre agentes) |
 | [`AGENTS.md`](AGENTS.md) | Regras para agentes de IA (Claude Code, Codex) |
 | [`agents/`](agents/) | Papéis especializados (backend, motores, frontend, IA, QA, revisor) |
 
-## Requisitos
+## Arquitetura
 
-- JDK 25
-- Docker (PostgreSQL local e Testcontainers nos testes)
-- Node 22+ (frontend, a partir da Sprint 4)
+**Princípio central:** todo número exibido vem de um motor determinístico, testado e auditável. A IA (opcional) só reescreve a explicação de números já calculados, e um guardrail descarta qualquer resposta com número, ticker ou promessa que não estejam no plano.
 
-O Maven não precisa estar instalado: use o wrapper `./mvnw`.
+| # | Módulo | Pacote | O que faz |
+| :--- | :--- | :--- | :--- |
+| 1 | Motor de Saldo Livre Real | `engine/cashflow` | `max(0, S − (F + C + V + B))`: saldo da conta corrente menos faturas que vencem até o salário, contas fixas pendentes, gastos essenciais projetados (média diária × dias até o salário, com calendário bancário) e margem de segurança |
+| 2 | Alocador Risco-Primeiro | `engine/allocation` | Regras R0–R5: valor mínimo, reserva antes de tudo, diversificação por classe, teto setorial na carteira, cotas inteiras ("cabe no bolso") e no máximo 3 ativos. Escolhe por setor e prioridade, **nunca pelo preço** |
+| 3 | Simulador Honesto | `engine/projection` | 1, 3 e 5 anos: renda fixa líquida de IR (tabela regressiva por aporte), poupança, dinheiro parado e renda variável em 3 cenários (incluindo queda real), nominal e real |
+| 4 | Ponte Determinística → Linguagem | `explain` | Explicação por templates; reescrita opcional por LLM (DeepSeek ou outra API OpenAI-compatible) atrás de `OutputGuardrail`, com fallback silencioso para o template |
 
-Dados de mercado: Banco Central (SGS, sem token) e [Brapi](https://brapi.dev). **Defina `BRAPI_TOKEN` no `.env`** (chave gratuita): sem token, a Brapi só cota PETR4, MGLU3, VALE3 e ITUB4, e os outros ativos ficam fora do plano (o app avisa).
+Os motores são Java puro (sem Spring, JPA ou I/O) e trabalham só com `BigDecimal`. Na API, dinheiro trafega como string decimal.
 
-## Rodando
+```text
+navegador ──► frontend (Nginx :8080) ──┬─► SPA React (arquivos estáticos)
+                                       └─► /api/ ──► backend (Spring Boot :8080, rede interna) ──► PostgreSQL 17
+                                                         └─► BCB SGS (Selic/CDI/IPCA) · Brapi (cotações) · LLM opcional
+```
+
+| Camada | Tecnologia |
+| :--- | :--- |
+| Backend | Java 25, Spring Boot 4.2 (Web MVC, Security com JWT HS256, Data JPA, Flyway), Caffeine, Spring AI (opcional) |
+| Banco | PostgreSQL 17 |
+| Frontend | React 19, TypeScript strict, Vite, Tailwind CSS 4, TanStack Query, Recharts |
+| Testes | JUnit 5, AssertJ, Testcontainers, WireMock, Vitest + Testing Library |
+
+## Subindo com Docker (recomendado)
+
+Requisito: Docker com Compose v2.
 
 ```bash
 cp .env.example .env
-# edite .env: defina POSTGRES_PASSWORD/DB_PASSWORD e gere JWT_SECRET com: openssl rand -base64 48
+# Edite o .env. Obrigatórios:
+#   POSTGRES_PASSWORD   → openssl rand -base64 24
+#   JWT_SECRET          → openssl rand -base64 48
+# Recomendado: BRAPI_TOKEN (chave gratuita em https://brapi.dev)
 
-docker compose up -d postgres
-cd backend
-./mvnw spring-boot:run          # API em http://localhost:8080 (lê ../.env)
+docker compose up --build -d
+docker compose ps            # aguarde postgres, backend e frontend "healthy"
 ```
 
-Sem compose (sobe um Postgres descartável via Testcontainers):
+O app fica em **http://localhost:8080** (ou na `FRONTEND_PORT`).
+
+> **Em produção, TLS é obrigatório:** login, senha e token trafegam nas requisições. Ponha um proxy com HTTPS (Caddy, Traefik) na frente e use `FRONTEND_BIND=127.0.0.1` para que a porta do app não fique aberta em HTTP puro. O Docker publica portas por fora do ufw.
+
+| Serviço | Imagem | Exposição | Memória máx. |
+| :--- | :--- | :--- | :--- |
+| `frontend` | Nginx sem root (multi-stage: Node 22 → `nginx-unprivileged`) | `FRONTEND_BIND:FRONTEND_PORT` (padrão `0.0.0.0:8080`) | 128 MB |
+| `backend` | JRE 25 Alpine sem root (multi-stage: JDK + Maven Wrapper → JRE) | só na rede interna | 1 GB (heap 70%) |
+| `postgres` | `postgres:17-alpine` com volume `pgdata` | só `127.0.0.1:POSTGRES_PORT` | 512 MB |
+
+O total (~1,7 GB) cabe numa VPS de 2 a 4 GB. A ordem de subida segue os healthchecks: o backend espera o Postgres responder, e o frontend espera o `/actuator/health` do backend dar `UP`.
+
+- **Mesma origem:** o Nginx serve a SPA (com fallback para `index.html`) e encaminha `/api/` ao backend com timeout de 30 s e headers `X-Forwarded-*`. Assim não há CORS em produção.
+  - A exceção é `/api/v1/plan/today`, com timeout de 120 s, porque ele cota os ativos na Brapi um a um.
+- **Atrás de um proxy com TLS** (Caddy, Traefik), aponte-o para a `FRONTEND_PORT`. O `X-Forwarded-Proto` dele é preservado.
+- **Logs do Nginx** registram só o prefixo do IP (último octeto zerado), o método, o caminho (sem query string), o status e o tempo. Nunca registram tokens.
+- **Rotação de logs:** todos os serviços guardam no máximo 3 arquivos de 10 MB.
 
 ```bash
-cd backend && ./mvnw spring-boot:test-run
+docker compose logs -f backend      # logs (sem dados pessoais)
+docker compose down                 # para (os dados ficam no volume pgdata)
+docker compose down -v              # para e APAGA o banco
 ```
 
-### Frontend (React)
+As imagens não rodam os testes (eles precisam de Docker para o Testcontainers): rode a suíte antes do build.
+
+## Desenvolvimento local
+
+Requisitos: JDK 25, Node 22+ e Docker. O Maven não precisa estar instalado: use o wrapper `./mvnw`.
 
 ```bash
-cd frontend
-npm install
-npm run dev        # http://localhost:5173 (encaminha /api para o backend em :8080)
+docker compose up -d postgres       # só o banco, em 127.0.0.1:POSTGRES_PORT
+cd backend && ./mvnw spring-boot:run   # API em :8080 (lê ../.env; DB_URL precisa usar a POSTGRES_PORT)
+cd frontend && npm install && npm run dev   # http://localhost:5173, com proxy /api → :8080
 ```
 
-Com o backend em outra porta ou host: `VITE_BACKEND_URL=http://host:porta npm run dev`.
+- No `.env`, a `DB_PASSWORD` precisa ser igual à `POSTGRES_PASSWORD`, e a porta da `DB_URL` igual à `POSTGRES_PORT`.
+- A `POSTGRES_PASSWORD` só vale quando o volume é criado. Trocá-la depois não muda a senha do banco: use `ALTER USER` ou recrie o volume com `docker compose down -v`, o que apaga os dados.
+- Com o backend em outra porta ou host: `VITE_BACKEND_URL=http://host:porta npm run dev`.
+- Sem compose, `cd backend && ./mvnw spring-boot:test-run` sobe a API com um Postgres descartável (Testcontainers). Esse modo **não** usa o perfil `test`: se o `.env` ligar a IA, ela é chamada de verdade.
+
+## Variáveis de ambiente
+
+Todas estão documentadas em [`.env.example`](.env.example).
+
+| Variável | Padrão | Para quê |
+| :--- | :--- | :--- |
+| `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | `finpulse` / `finpulse` / — | Banco. A senha é obrigatória |
+| `POSTGRES_PORT` | `5432` | Porta do banco no host (só em 127.0.0.1) |
+| `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | — | Só para o backend fora do Docker (no compose são derivadas dos `POSTGRES_*`) |
+| `JWT_SECRET` | — | **Obrigatória**, ≥ 32 bytes: `openssl rand -base64 48`. Sem ela o backend não sobe (o log diz o motivo) |
+| `JWT_TTL_MINUTES` | `60` | Validade do token |
+| `IMPORT_MAX_FILE_SIZE` | `5MB` | Tamanho máximo do extrato importado |
+| `BRAPI_TOKEN` | vazio | Token da Brapi. Sem ele só PETR4, MGLU3, VALE3 e ITUB4 têm cotação |
+| `BRAPI_BATCH_SIZE` | `1` | Tickers por requisição. **Use 1 no plano gratuito**; planos pagos aceitam lotes |
+| `APP_AI_EXPLAINER_ENABLED` | `false` | Liga a reescrita da explicação por LLM (só vale com `AI_API_KEY`) |
+| `AI_BASE_URL` / `AI_MODEL` | `https://api.deepseek.com` / `deepseek-chat` | API OpenAI-compatible e modelo |
+| `AI_API_KEY` | vazio | Chave do LLM. Vazia = IA desligada |
+| `AI_DAILY_QUOTA` | `10` | Chamadas ao LLM por usuário por dia (cache não conta) |
+| `FRONTEND_PORT` | `8080` | Porta publicada do app |
+| `FRONTEND_BIND` | `0.0.0.0` | Interface da porta publicada. Use `127.0.0.1` atrás de um proxy TLS na mesma máquina |
+| `VITE_API_BASE_URL` | `/api/v1` | Base da API embutida no build do frontend (deixe relativa) |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Origens liberadas por CORS (só para frontend em outra origem) |
 
 ## Privacidade (LGPD)
 
-- `DELETE /api/v1/me` apaga o usuário e todos os dados dele. Os tokens emitidos deixam de valer na hora.
-- Os logs nunca registram e-mail, senha, token, nomes de contas, descrições ou valores. O teste `LogPrivacyIT` garante isso.
-- **Em qualquer ambiente**, configure o PostgreSQL com `log_error_verbosity=terse` (o `docker-compose.yml` já faz isso). Sem essa opção, um erro de constraint grava no log do banco um `DETAIL` com os valores da linha (e-mail, valores).
+- `DELETE /api/v1/me` apaga o usuário e todos os dados dele numa transação. Os tokens emitidos deixam de valer na hora.
+- Descrições de transação nunca saem do servidor. A IA opcional recebe só o plano anônimo, sem nome, e-mail, descrições ou IDs.
+- Arquivos importados são processados em memória e descartados.
+- Os logs (backend e Nginx) nunca registram e-mail, senha, token, nomes de contas, descrições, valores ou query strings. O teste `LogPrivacyIT` garante isso no backend.
+- O Nginx guarda só o prefixo do IP, e os logs do Docker giram (até 30 MB por serviço).
+- **Em qualquer ambiente**, configure o PostgreSQL com `log_error_verbosity=terse` (o `docker-compose.yml` já faz isso). Sem essa opção, um erro de constraint grava no log do banco um `DETAIL` com os valores da linha (e-mail, valores). Num Postgres gerenciado, ajuste o parâmetro no painel do provedor.
 
 ## Testes
 
 ```bash
-cd backend && ./mvnw verify     # unidade (*Test) + integração (*IT, com PostgreSQL real)
-cd frontend && npm test && npm run lint && npm run build
+cd backend && ./mvnw verify                                 # unidade (*Test) + integração (*IT, PostgreSQL real via Testcontainers)
+cd frontend && npm test && npm run lint && npm run build    # Vitest, ESLint e build de produção
 ```
+
+A suíte roda 100% offline: BCB, Brapi e LLM são simulados (mocks e WireMock), e o perfil `test` mantém a IA desligada mesmo que o `.env` a ligue.
 
 ## API
 
@@ -83,7 +156,7 @@ Todas as rotas, exceto cadastro, login e health, exigem `Authorization: Bearer <
 | POST | `/api/v1/contributions` | "Já investi": `{contributionDate?, fromAccountId?, items:[{ticker, amount}` (renda fixa) ou `{ticker, quantity, unitPrice}` (renda variável)`]}`. Debita a conta corrente e atualiza a reserva e a carteira |
 | DELETE | `/api/v1/me` | **Exclusão total (LGPD)** → 204. Apaga o usuário e todos os dados dele em uma transação; os tokens emitidos passam a responder 401 na hora |
 
-Exemplo rápido:
+Exemplo rápido (stack do compose em :8080):
 
 ```bash
 TOKEN=$(curl -s localhost:8080/api/v1/auth/register -H 'Content-Type: application/json' \

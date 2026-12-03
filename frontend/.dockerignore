@@ -1,0 +1,11 @@
+# Segredos e lixo nunca entram na imagem.
+.env
+.env.*
+**/.env
+.git
+.idea
+.vscode
+node_modules/
+dist/
+coverage/
+*.log
