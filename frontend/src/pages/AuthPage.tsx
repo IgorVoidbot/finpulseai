@@ -2,6 +2,7 @@ import { type FormEvent, useState } from 'react';
 import { Link, Navigate } from 'react-router';
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { AuthLayout } from '../components/AuthLayout';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { TextField } from '../components/ui/TextField';
@@ -38,13 +39,12 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-5 py-10">
-      <p className="text-sm font-semibold tracking-wide text-brand-700">FinPulse</p>
-      <h1 className="mt-1 text-2xl font-bold text-slate-900">
-        {isLogin ? 'Entrar' : 'Criar sua conta'}
+    <AuthLayout>
+      <h1 className="text-2xl font-bold tracking-tight text-slate-50">
+        {isLogin ? 'Bem-vindo de volta' : 'Criar sua conta'}
       </h1>
-      <p className="mt-1 text-sm text-slate-600">
-        Descubra quanto você pode investir hoje sem apertar o mês.
+      <p className="mt-2 text-sm leading-relaxed text-slate-300">
+        Descubra em segundos quanto você pode investir hoje sem comprometer suas contas.
       </p>
 
       <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate>
@@ -59,13 +59,13 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         <Button type="submit" block loading={loading}>{isLogin ? 'Entrar' : 'Criar conta'}</Button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-slate-600">
+      <p className="mt-6 text-center text-sm text-slate-400">
         {isLogin ? 'Ainda não tem conta? ' : 'Já tem conta? '}
-        <Link className="font-semibold text-brand-700 underline-offset-2 hover:underline"
+        <Link className="font-semibold text-emerald-300 underline-offset-2 hover:underline"
           to={isLogin ? '/cadastro' : '/entrar'}>
           {isLogin ? 'Cadastre-se' : 'Entrar'}
         </Link>
       </p>
-    </main>
+    </AuthLayout>
   );
 }

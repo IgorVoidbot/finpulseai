@@ -1,28 +1,114 @@
 @import "tailwindcss";
 
-/* Paleta: neutros slate + destaque teal. Tokens semânticos para manter consistência. */
+/*
+ * FinPulse Obsidian — tema dark-first de alto contraste (WCAG AA).
+ * Texto do corpo nunca abaixo de slate-400 sobre os fundos escuros (contraste ≥ 4,5:1).
+ */
 @theme {
-  --color-brand-50: #f0fdfa;
-  --color-brand-100: #ccfbf1;
-  --color-brand-600: #0d9488;
-  --color-brand-700: #0f766e;
-  --color-brand-800: #115e59;
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-ink-950: #060913;
+  --color-ink-900: #0c1222;
+  --color-ink-800: #111a2e;
+  --color-brand-300: #6ee7b7;
+  --color-brand-400: #34d399;
+  --color-brand-500: #10b981;
+  --color-brand-600: #059669;
+  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --animate-rise: fp-rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-shimmer: fp-shimmer 1.6s ease-in-out infinite;
+
+  @keyframes fp-rise {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fp-shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
 }
 
 html {
   -webkit-text-size-adjust: 100%;
+  color-scheme: dark;
 }
 
+/* Fundo: grade sutil + dois brilhos ambientais fixos no topo (esmeralda e ciano/índigo). */
 body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+  @apply min-h-dvh bg-ink-950 font-sans text-slate-100 antialiased;
+  background-image:
+    radial-gradient(60rem 28rem at 12% -8%, rgb(16 185 129 / 0.13), transparent 65%),
+    radial-gradient(52rem 26rem at 92% -12%, rgb(56 189 248 / 0.10), rgb(99 102 241 / 0.04) 45%, transparent 70%),
+    linear-gradient(rgb(255 255 255 / 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.03) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 48px 48px, 48px 48px;
+  background-attachment: fixed;
 }
 
-/* Números financeiros alinhados (dígitos de largura fixa). */
+/* Números financeiros: fonte mono e dígitos de largura fixa. */
 .tabular {
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Opções do <select> nativo legíveis no tema escuro. */
+option {
+  background-color: #0c1222;
+  color: #f1f5f9;
 }
 
 :focus-visible {
-  @apply outline-2 outline-offset-2 outline-brand-600;
+  @apply outline-2 outline-offset-2 outline-brand-400;
+}
+
+/* Slider do simulador: trilho com preenchimento em gradiente até o valor (--fill, definido no componente). */
+.fp-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+}
+.fp-range::-webkit-slider-runnable-track {
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #10b981, #22d3ee) 0 / var(--fill, 0%) 100% no-repeat, rgb(255 255 255 / 0.08);
+}
+.fp-range::-moz-range-track {
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.08);
+}
+.fp-range::-moz-range-progress {
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #10b981, #22d3ee);
+}
+.fp-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  margin-top: -0.375rem;
+  height: 1.25rem;
+  width: 1.25rem;
+  border-radius: 9999px;
+  background: #ecfeff;
+  border: 3px solid #10b981;
+  box-shadow: 0 0 0 4px rgb(16 185 129 / 0.2), 0 0 18px rgb(34 211 238 / 0.45);
+}
+.fp-range::-moz-range-thumb {
+  height: 1.25rem;
+  width: 1.25rem;
+  border-radius: 9999px;
+  background: #ecfeff;
+  border: 3px solid #10b981;
+  box-shadow: 0 0 0 4px rgb(16 185 129 / 0.2), 0 0 18px rgb(34 211 238 / 0.45);
+}
+
+/* Acessibilidade: sem animação para quem pede movimento reduzido. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

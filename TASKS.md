@@ -58,6 +58,10 @@ Checklist executável. Regras:
 - [x] **S5-03** `DELETE /me` (LGPD) + revisão de logs (sem dados pessoais).
 - [x] **S5-04** `docker-compose.yml` completo (backend + frontend + postgres), Dockerfiles *multi-stage*, `README.md` final.
 
+## Sprint 6 — Polimento visual e UX do frontend
+
+- [x] **S6-01** Tema "FinPulse Obsidian" (dark-first, vidro, fontes empacotadas), correção do teto do slider do simulador, layout do Início em grade, telas `/contas-fixas` (CRUD + status do ciclo) e `/configuracoes` (perfil, contas, exclusão de conta), e melhorias em Transações (busca, filtro por conta, resumo, toast). 100% frontend.
+
 ---
 
 ## Backlog descoberto
@@ -78,7 +82,9 @@ Checklist executável. Regras:
 - [ ] Guardrail: frases negadas ("o retorno não é garantido") são rejeitadas (lado seguro). Se a taxa de `GUARDRAIL_PHRASE` ficar alta, permitir as formas negadas.
 - [ ] Validador de JWT com o banco fora do ar e cache frio: a exceção escapa do filtro e vira 500 pelo `/error`, com a stack trace logada pelo Tomcat (sem PII, mas fora do formato do `GlobalExceptionHandler`). Decidir se vira 503 controlado (não 401, que desloga o usuário).
 - [ ] `CashflowService.generations` e a cota de IA podem recriar a entrada (UUID + contador) de um usuário apagado se uma requisição já autenticada chegar logo após a exclusão. Vazamento mínimo de memória; trocar por Caffeine com `expireAfterAccess`.
-- [ ] Confirmação da exclusão de conta no frontend (botão em configurações + reautenticação com senha antes do `DELETE /me`).
+- [~] Confirmação da exclusão de conta no frontend: botão em Configurações + digitar EXCLUIR feitos (S6-01). Falta a reautenticação com senha antes do `DELETE /me` (exige endpoint no backend).
+- [ ] Status das contas fixas vem de uma derivação no frontend (lista de pendentes do Saldo Livre + ciclo, espelhando o `BillReconciler`). Expor `status` por conta no backend (ex.: `GET /bills?withStatus`) e apagar `lib/billStatus.ts`.
+- [ ] Busca de transações por texto é feita no frontend sobre as 200 mais recentes (limite do `MAX_PAGE_SIZE`). Adicionar `q` ao `GET /transactions`.
 - [ ] Prazo total para as cotações em `QuoteService`/`BrapiClient` (ex.: 10 s; ao estourar, usar o snapshot `stale=true`). Com `BRAPI_BATCH_SIZE=1`, a Brapi lenta e o cache frio, o `/plan/today` pode levar minutos (até 3 tentativas × 5 s por ticker), e falhas não entram em cache. Hoje é mitigado no Nginx com `proxy_read_timeout 120s` só nessa rota; depois do prazo, voltar para 30 s.
 - [ ] Content-Security-Policy no Nginx (`default-src 'self'; style-src 'self' 'unsafe-inline'` por causa do Recharts...). Exige teste no navegador.
 - [ ] Confiança nos `X-Forwarded-*`: o Nginx anexa o `X-Forwarded-For` e preserva o `X-Forwarded-Proto` recebido (para funcionar atrás de um proxy TLS). Hoje nada usa o IP ou o esquema do cliente; qualquer regra futura por IP (rate limit) exige rever isso.

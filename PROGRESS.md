@@ -4,12 +4,24 @@
 
 ## Estado atual
 
-- **Fase:** MVP concluído (Sprints 1 a 5)
-- **Sprint atual:** nenhuma em andamento. Todas as tarefas S1–S5 estão `[x]`
-- **Última tarefa concluída:** S5-04 (Dockerfiles multi-stage, docker-compose completo, `.env.example` e README finais)
-- **Próxima tarefa imediata:** escolher no "Backlog descoberto" do `TASKS.md` (sugestões: prazo total das cotações da Brapi, CSP, botão de exclusão de conta no frontend). Itens da v2 exigem revisão do PRD (§5.2).
-- **Status dos testes:** todos passando, `cd backend && ./mvnw verify` → 360 de unidade + 56 de integração, 100% offline · frontend 63 testes + lint + build OK · smoke test do `docker compose` OK (2026-12-03)
+- **Fase:** MVP concluído (Sprints 1 a 5) + Sprint 6 (polimento do frontend)
+- **Sprint atual:** 6. S6-01 concluída
+- **Última tarefa concluída:** S6-01 (tema FinPulse Obsidian, bug do slider, Contas fixas, Configurações, Transações)
+- **Próxima tarefa imediata:** escolher no "Backlog descoberto" do `TASKS.md` (sugestões: status de conta fixa e busca de transações no backend, reautenticação antes do `DELETE /me`, CSP).
+- **Status dos testes:** frontend 81 testes + lint + build OK (2026-12-03). Backend não foi alterado na S6-01 (último `./mvnw verify`: 360 de unidade + 56 de integração, offline).
 - **Repositório:** `origin` = https://github.com/IgorVoidbot/finpulseai (branch `main`), um commit por tarefa.
+
+### Notas da Sprint 6
+- **S6-01 (100% frontend, nenhum endpoint alterado):**
+  - **Tema:** fundo `#060913` com grade de 48 px e dois brilhos fixos (esmeralda e ciano/índigo); cartões de vidro (`GLASS` em `ui/Card.tsx`); navbar de vidro com pílula ativa luminosa; barra de abas inferior no celular (4 itens) e "Sair" no topo. Fontes **empacotadas** via `@fontsource-variable` (Plus Jakarta Sans e JetBrains Mono): nada de Google Fonts, funciona offline e não chama terceiros. `.tabular` = mono + `tabular-nums`. Texto informativo nunca abaixo de `slate-400` (AA). Animações `animate-rise`/`shimmer` desligadas com `prefers-reduced-motion`.
+  - **Bug do slider:** o teto era fixo em R$ 2.000 e o valor inicial era cortado nele, enquanto o gráfico mostrava a projeção do aporte real (ex.: 4.464,08). Agora `sliderMax = max(2000, ceil(valor/100)*100)` (`lib/slider.ts`) e, até o usuário mexer, o rótulo e a consulta usam a string exata do plano. Trilho com preenchimento em gradiente (`.fp-range` + `--fill`).
+  - **Início:** `max-w-6xl`; Saldo Livre e plano lado a lado, simulador em largura total. Ações rápidas (Lançar / Importar extrato). Barra segmentada por classe no plano (Renda Fixa, Ações/ETFs, FIIs, Liquidez = reserva + sobra), "Entenda o plano" com moldura índigo, bloco "Sobra das cotas inteiras". Recharts escuro com gradientes e legenda própria na mesma ordem das barras. A coluna "Parado" da tabela virou "Renda fixa real" (`fixedIncome.netReal`). Ações em 3 colunas com alerta âmbar discreto. Aviso "Conta vencida" é link para `/contas-fixas`. Plural "1 dia"/"N dias"; chevron `>` fechado e `v` aberto.
+  - **Contas fixas:** CRUD em `/api/v1/bills`. O backend não devolve status por conta, então `lib/billStatus.ts` deriva: Vencida/Pendente da lista `bills` do Saldo Livre; Paga = ocorrência no ciclo (dia limitado ao fim do mês, como o `BillReconciler`) que já não está pendente; também "Próximo ciclo", "No cartão" e "Inativa". Toda mutação invalida `bills`, `safe-balance` e `plan`.
+  - **Configurações:** perfil (o PUT é total: campos não exibidos, como margem e aporte mínimo, são reenviados como estão; alocação em % inteiro → fração em texto, sem float), contas (GET/POST/PUT) e zona de perigo (`DELETE /me` só com EXCLUIR digitado; após o 204, `logout` limpa sessão e cache e vai para `/entrar`).
+  - **Transações:** busca sem acento no texto (no front, sobre até 200 itens, pois o backend não busca por texto), filtro por conta, resumo (quantidade, entradas e saídas visíveis somadas em centavos com `BigInt`, sem float), marcador "Gasto essencial" e toast.
+  - **Correção no `Modal`:** o efeito de foco dependia de `onClose`; com o pai recriando a função a cada tecla, o foco pulava para o botão Fechar. Agora usa ref e foca o primeiro campo.
+  - **Testes novos:** slider dinâmico (4.464,08 → teto 4.500, sem requisição até mexer), `sliderMax`, `billStatus` (fevereiro, virada de ano), `BillsPage` (status, criar, editar, excluir), `SettingsPage` (EXCLUIR, sessão limpa, erro mantém a sessão; perfil completo), Transações (busca, conta, resumo, toast), link do aviso e barra segmentada.
+  - **Conferência visual:** capturas com Chrome headless da stack local (8090) com um usuário temporário, excluído no fim via `DELETE /me`. O estouro horizontal no celular (item da grade sem `min-w-0`) foi pego e corrigido assim.
 
 ### Notas da Sprint 5
 - **S5-04 (empacotamento):**
@@ -128,3 +140,4 @@
 | 2026-12-02 | Claude Code (Opus 5.5) | S5-02 LlmExplainer + OutputGuardrail + revisão | backend 352 + 46 (offline) · frontend 63 |
 | 2026-12-03 | Claude Code (Opus 5.5) | S5-03 DELETE /me + revogação de JWT + auditoria de logs (LGPD) + revisão | backend 360 + 56 (offline) · frontend 63 |
 | 2026-12-03 | Claude Code (Opus 5.5) | S5-04 Docker (multi-stage, compose, Nginx), .env.example e README finais + smoke test + revisão. **MVP concluído** | backend 360 + 56 · frontend 63 · smoke OK |
+| 2026-12-03 | Claude Code (Opus 5.5) | S6-01 FinPulse Obsidian (tema, slider, Contas fixas, Configurações, Transações) | frontend 81 + lint + build · backend inalterado |

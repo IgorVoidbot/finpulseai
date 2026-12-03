@@ -4,6 +4,7 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiError } from '../api/client';
 import { accountsApi, profileApi } from '../api/endpoints';
+import { AuthLayout } from '../components/AuthLayout';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { MoneyField } from '../components/ui/MoneyField';
@@ -123,16 +124,17 @@ export function OnboardingPage() {
   }
 
   return (
-    <main className="mx-auto min-h-dvh max-w-md px-5 py-8">
-      <p className="text-sm font-semibold text-brand-700">FinPulse</p>
-      <h1 className="mt-1 text-2xl font-bold">Vamos calcular seu Saldo Livre</h1>
-      <p className="mt-1 text-sm text-slate-600">3 passos rápidos. Você pode importar extratos depois.</p>
+    <AuthLayout wide>
+      <h1 className="text-2xl font-bold tracking-tight text-slate-50">Vamos calcular seu Saldo Livre</h1>
+      <p className="mt-2 text-sm leading-relaxed text-slate-300">
+        3 passos rápidos para descobrir quanto você pode investir hoje sem comprometer suas contas. Extratos podem vir depois.
+      </p>
 
       <ol className="mt-6 grid grid-cols-3 gap-2" aria-label="Progresso">
         {STEPS.map((label, i) => (
           <li key={label} aria-current={i === step ? 'step' : undefined}>
-            <div className={`h-1.5 rounded-full ${i <= step ? 'bg-brand-600' : 'bg-slate-200'}`} />
-            <span className={`mt-1 block text-xs ${i === step ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>
+            <div className={`h-1.5 rounded-full transition-colors ${i <= step ? 'bg-gradient-to-r from-emerald-400 to-cyan-400' : 'bg-white/10'}`} />
+            <span className={`mt-1 block text-xs ${i === step ? 'font-semibold text-slate-100' : 'text-slate-400'}`}>
               {label}
             </span>
           </li>
@@ -158,13 +160,13 @@ export function OnboardingPage() {
               error={errors.checking} hint="Pode ser negativo se estiver no cheque especial." autoFocus />
             <MoneyField label="Reserva de emergência (opcional)" value={reserve} onChange={setReserve}
               error={errors.reserve} hint="Dinheiro guardado com liquidez diária. Nunca entra no Saldo Livre." />
-            <label className="flex min-h-11 items-center gap-3 text-sm font-medium text-slate-700">
-              <input type="checkbox" className="size-5 accent-brand-700" checked={hasCard}
+            <label className="flex min-h-11 items-center gap-3 text-sm font-medium text-slate-300">
+              <input type="checkbox" className="size-5 accent-emerald-500" checked={hasCard}
                 onChange={(e) => setHasCard(e.target.checked)} />
               Tenho cartão de crédito
             </label>
             {hasCard && (
-              <div className="space-y-4 rounded-xl bg-slate-100 p-3">
+              <div className="space-y-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
                 <TextField label="Nome do cartão" value={cardName} error={errors.cardName}
                   onChange={(e) => setCardName(e.target.value)} />
                 <div className="grid grid-cols-2 gap-3">
@@ -180,7 +182,7 @@ export function OnboardingPage() {
 
         {step === 2 && (
           <>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-slate-300">
               Quanto você gasta por mês com o essencial? Usamos isso até termos 14 dias de histórico.
             </p>
             <MoneyField label="Mercado" value={groceries} onChange={setGroceries} error={errors.groceries} autoFocus />
@@ -201,6 +203,6 @@ export function OnboardingPage() {
           </Button>
         </div>
       </form>
-    </main>
+    </AuthLayout>
   );
 }

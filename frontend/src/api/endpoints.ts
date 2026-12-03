@@ -1,6 +1,6 @@
 import { api } from './client';
 import type {
-  Account, ContributionItemRequest, CreateAccount, ImportResult, Page, PlanResponse, Profile, ProjectionResult,
+  Account, Bill, BillRequest, ContributionItemRequest, CreateAccount, ImportResult, Page, PlanResponse, Profile, ProjectionResult,
   SafeBalanceBreakdown, TokenResponse, Transaction, TransactionCategory, UpdateProfile,
 } from './types';
 
@@ -52,4 +52,16 @@ export const transactionsApi = {
     form.append('file', file);
     return api<ImportResult>(`/imports?accountId=${encodeURIComponent(accountId)}`, { method: 'POST', form });
   },
+};
+
+export const billsApi = {
+  list: () => api<Bill[]>('/bills'),
+  create: (body: BillRequest) => api<Bill>('/bills', { method: 'POST', body }),
+  update: (id: string, body: BillRequest) => api<Bill>(`/bills/${id}`, { method: 'PUT', body }),
+  remove: (id: string) => api<void>(`/bills/${id}`, { method: 'DELETE' }),
+};
+
+export const meApi = {
+  /** LGPD: exclui a conta e todos os dados financeiros. 204 sem corpo; o token deixa de valer na hora. */
+  remove: () => api<void>('/me', { method: 'DELETE' }),
 };

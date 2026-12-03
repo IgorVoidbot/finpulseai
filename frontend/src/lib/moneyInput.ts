@@ -26,3 +26,10 @@ export function parseMoneyInput(raw: string, { allowNegative = false } = {}): st
   const canonical = `${integer}.${(frac + '00').slice(0, 2)}`;
   return negative && canonical !== '0.00' ? `-${canonical}` : canonical;
 }
+
+/** Caminho inverso, para preencher um campo na edição: "-1234.5" → "-1.234,50". Só texto. */
+export function toMoneyInputText(decimal: string): string {
+  const negative = decimal.startsWith('-');
+  const [int = '0', frac = ''] = decimal.replace('-', '').split('.');
+  return `${negative ? '-' : ''}${int.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${(frac + '00').slice(0, 2)}`;
+}

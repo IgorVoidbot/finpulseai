@@ -6,8 +6,10 @@ import { AuthProvider } from './auth/AuthProvider';
 import { AppShell } from './components/AppShell';
 import { OnboardingGate } from './components/OnboardingGate';
 import { AuthPage } from './pages/AuthPage';
+import { BillsPage } from './pages/BillsPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { OnboardingPage } from './pages/OnboardingPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { TransactionsPage } from './pages/TransactionsPage';
 import { createQueryClient } from './lib/queryClient';
 
@@ -25,6 +27,8 @@ export function AppRoutes() {
       <Route element={<RequireAuth><AppShell /></RequireAuth>}>
         <Route index element={<OnboardingGate><DashboardPage /></OnboardingGate>} />
         <Route path="/transacoes" element={<TransactionsPage />} />
+        <Route path="/contas-fixas" element={<BillsPage />} />
+        <Route path="/configuracoes" element={<SettingsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

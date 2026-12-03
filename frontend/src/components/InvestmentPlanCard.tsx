@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, PiggyBank } from 'lucide-react';
+import { CheckCircle2, Coins, PiggyBank } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError } from '../api/client';
 import { planApi } from '../api/endpoints';
 import type { ContributionItemRequest, PlanItem, PlanResponse } from '../api/types';
 import { formatBRL, signOf } from '../lib/format';
 import { ASSET_CLASS_LABELS, RULE_LABELS } from '../lib/labels';
+import { AllocationBar } from './AllocationBar';
 import { MarketStatus } from './MarketStatus';
 import { PlanExplanation } from './PlanExplanation';
 import { Alert } from './ui/Alert';
@@ -32,6 +33,10 @@ function quantityLabel(i: PlanItem): string | null {
   return `${q} ${q === '1' ? 'cota' : 'cotas'} × ${formatBRL(i.unitPrice)}`;
 }
 
+const CLASS_ACCENT: Record<PlanItem['assetClass'], string> = {
+  RESERVE_LIQUID: 'text-cyan-300', FIXED_INCOME: 'text-emerald-300', EQUITY: 'text-indigo-300', REIT: 'text-amber-300',
+};
+
 export function InvestmentPlanCard({ data }: { data: PlanResponse }) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
@@ -48,10 +53,11 @@ export function InvestmentPlanCard({ data }: { data: PlanResponse }) {
   });
 
   return (
-    <Card title={<span className="flex items-center gap-2"><PiggyBank className="size-5 text-brand-700" aria-hidden /> Seu plano de hoje</span>}>
+    <Card title={<span className="flex items-center gap-2"><PiggyBank className="size-5 text-emerald-300" aria-hidden /> Seu plano de hoje</span>}
+      action={investedNow ? <span className="text-sm font-semibold text-slate-200 tabular">{formatBRL(plan.amount)}</span> : undefined}>
       {plan.rules.includes('R0_BELOW_MINIMUM') ? (
         // Com explicação, o bloco "Por que este plano?" já diz isso (evita a frase repetida).
-        !data.explanation && <p className="text-sm text-slate-700">
+        !data.explanation && <p className="text-sm text-slate-300">
           Hoje o Saldo Livre ({formatBRL(plan.amount)}) está abaixo do mínimo para aportar. Tudo bem: deixe na conta e
           veja de novo depois do próximo salário.
         </p>
@@ -59,54 +65,65 @@ export function InvestmentPlanCard({ data }: { data: PlanResponse }) {
         <>
           <ul className="flex flex-wrap gap-1.5" aria-label="Regras aplicadas">
             {plan.rules.map((r) => (
-              <li key={r} className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-800">{RULE_LABELS[r]}</li>
+              <li key={r} className="rounded-full border border-emerald-400/20 bg-emerald-400/[0.06] px-2.5 py-1 text-xs
+                font-medium text-emerald-100">{RULE_LABELS[r]}</li>
             ))}
           </ul>
 
+          <AllocationBar plan={plan} />
+
           {plan.rules.includes('R1_RESERVE_FIRST') && (
-            <div className="mt-4 rounded-xl bg-slate-50 p-3">
-              <p className="text-sm text-slate-700">
-                Antes de arriscar, garanta sua reserva de emergência: {formatBRL(plan.reserveTarget)} (gastos essenciais de
-                {' '}{formatBRL(plan.essentialMonthly)}/mês).
+            <div className="mt-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
+              <p className="text-sm text-slate-300">
+                Antes de arriscar, garanta sua reserva de emergência: <span className="tabular text-slate-100">{formatBRL(plan.reserveTarget)}</span> (gastos
+                essenciais de <span className="tabular">{formatBRL(plan.essentialMonthly)}</span>/mês).
               </p>
-              <div className="mt-2 h-2 rounded-full bg-slate-200" role="progressbar" aria-label="Reserva de emergência"
+              <div className="mt-2.5 h-2 rounded-full bg-white/[0.06]" role="progressbar" aria-label="Reserva de emergência"
                 aria-valuetext={`${formatBRL(plan.reserveBalance)} de ${formatBRL(plan.reserveTarget)}`}>
-                <div className="h-2 rounded-full bg-brand-600" style={{ width: `${progressPercent(plan.reserveBalance, plan.reserveTarget)}%` }} />
+                <div className="h-2 rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400"
+                  style={{ width: `${progressPercent(plan.reserveBalance, plan.reserveTarget)}%` }} />
               </div>
               {signOf(plan.reserveGapAfter) > 0 && (
-                <p className="mt-1 text-xs text-slate-600">Depois deste aporte, faltarão {formatBRL(plan.reserveGapAfter)}.</p>
+                <p className="mt-1.5 text-xs text-slate-400">Depois deste aporte, faltarão <span className="tabular">{formatBRL(plan.reserveGapAfter)}</span>.</p>
               )}
             </div>
           )}
 
-          <ul className="mt-4 divide-y divide-slate-100" aria-label="Itens do plano">
+          <ul className="mt-4 divide-y divide-white/[0.06]" aria-label="Itens do plano">
             {plan.items.map((i) => (
               <li key={i.ticker} className="py-3">
                 <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{ASSET_CLASS_LABELS[i.assetClass]}</p>
-                    <p className="font-semibold text-slate-900">
-                      {i.name} <span className="text-xs font-normal text-slate-500">({i.ticker}, exemplo)</span>
+                  <div className="min-w-0">
+                    <p className={`text-[11px] font-semibold uppercase tracking-wider ${CLASS_ACCENT[i.assetClass]}`}>
+                      {ASSET_CLASS_LABELS[i.assetClass]}
                     </p>
-                    <p className="mt-0.5 text-xs text-slate-600">{i.description}</p>
+                    <p className="font-semibold text-slate-50">
+                      {i.name} <span className="text-xs font-normal text-slate-400">({i.ticker}, exemplo)</span>
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-400">{i.description}</p>
                     {quantityLabel(i) && (
-                      <p className="mt-1 text-xs text-slate-700 tabular">
+                      <p className="mt-1 text-xs text-slate-300 tabular">
                         {quantityLabel(i)}
-                        {i.priceStale && <span className="ml-1 font-medium text-amber-700">(preço desatualizado)</span>}
+                        {i.priceStale && <span className="ml-1 font-sans font-medium text-amber-300">(preço desatualizado)</span>}
                       </p>
                     )}
                   </div>
-                  <p className="shrink-0 font-semibold tabular">{formatBRL(i.amount)}</p>
+                  <p className="shrink-0 font-semibold text-slate-50 tabular">{formatBRL(i.amount)}</p>
                 </div>
               </li>
             ))}
           </ul>
 
           {signOf(plan.leftover) > 0 && (
-            <p className="mt-2 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
-              {formatBRL(plan.leftover)} ficam em liquidez diária{plan.leftoverTicker ? ` (${plan.leftoverTicker})` : ''}
-              {plan.accumulatingFor.length > 0 && <>, juntando para {plan.accumulatingFor.join(', ')}</>}.
-            </p>
+            <div className="mt-2 rounded-xl border border-cyan-400/15 bg-cyan-400/[0.04] p-3">
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-cyan-200">
+                <Coins className="size-3.5" aria-hidden /> Sobra das cotas inteiras
+              </p>
+              <p className="mt-1 text-sm text-slate-300">
+                {formatBRL(plan.leftover)} ficam em liquidez diária{plan.leftoverTicker ? ` (${plan.leftoverTicker})` : ''}
+                {plan.accumulatingFor.length > 0 && <>, juntando para {plan.accumulatingFor.join(', ')}</>}.
+              </p>
+            </div>
           )}
         </>
       )}
@@ -123,10 +140,10 @@ export function InvestmentPlanCard({ data }: { data: PlanResponse }) {
       )}
 
       {investedNow && !confirm.isSuccess && (
-        <div className="mt-4">
+        <div className="mt-5">
           {confirming ? (
-            <div className="rounded-xl bg-brand-50 p-3">
-              <p className="text-sm text-slate-800">
+            <div className="rounded-xl border border-emerald-400/20 bg-emerald-400/[0.05] p-3">
+              <p className="text-sm text-slate-200">
                 Confirma que você já aplicou {plan.items.length === 1 ? 'o item acima' : `os ${plan.items.length} itens acima`} na sua
                 corretora/banco? Vamos debitar o valor da sua conta corrente.
               </p>
@@ -143,7 +160,9 @@ export function InvestmentPlanCard({ data }: { data: PlanResponse }) {
         </div>
       )}
 
-      <p className="mt-4 text-xs leading-relaxed text-slate-500" data-testid="disclaimer">{data.disclaimer}</p>
+      <p className="mt-5 border-t border-white/[0.06] pt-3 text-xs leading-relaxed text-slate-400" data-testid="disclaimer">
+        {data.disclaimer}
+      </p>
     </Card>
   );
 }

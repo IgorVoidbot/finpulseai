@@ -28,6 +28,13 @@ export interface UpdateProfile {
   estimateTransportMonthly?: DecimalString | null;
   estimateHealthMonthly?: DecimalString | null;
   reserveMonths?: number;
+  safetyFloor?: DecimalString | null;
+  safetyPercent?: DecimalString | null;
+  minContribution?: DecimalString | null;
+  /** Alocação-alvo: as três (frações que somam 1) ou nenhuma. */
+  targetFixedIncome?: DecimalString | null;
+  targetEquity?: DecimalString | null;
+  targetReits?: DecimalString | null;
 }
 
 export type AccountType = 'CHECKING' | 'RESERVE' | 'CREDIT_CARD' | 'INVESTMENT';
@@ -158,4 +165,26 @@ export interface ImportResult {
 
 export interface ContributionItemRequest {
   ticker: string; amount?: DecimalString; quantity?: DecimalString; unitPrice?: DecimalString;
+}
+
+export type PaymentMethod = 'ACCOUNT' | 'CREDIT_CARD';
+
+/** Conta fixa recorrente (GET/POST/PUT /bills). O status do ciclo vem do Saldo Livre, não deste recurso. */
+export interface Bill {
+  id: string;
+  name: string;
+  amount: DecimalString;
+  dueDay: number;
+  paymentMethod: PaymentMethod;
+  matchKeyword: string | null;
+  active: boolean;
+}
+
+export interface BillRequest {
+  name: string;
+  amount: DecimalString;
+  dueDay: number;
+  paymentMethod: PaymentMethod;
+  matchKeyword?: string | null;
+  active?: boolean;
 }

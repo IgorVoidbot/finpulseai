@@ -59,10 +59,11 @@ export function QuickEntryForm({ accounts, onDone }: { accounts: Account[]; onDo
       {save.isError && !Object.keys(errors).length && (
         <Alert tone="danger">{save.error instanceof ApiError ? save.error.message : 'Não foi possível salvar.'}</Alert>
       )}
-      <div role="radiogroup" aria-label="Tipo" className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
+      <div role="radiogroup" aria-label="Tipo" className="grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-white/[0.03] p-1">
         {(['EXPENSE', 'INCOME'] as const).map((d) => (
           <button key={d} type="button" role="radio" aria-checked={direction === d} onClick={() => setDirection(d)}
-            className={`min-h-11 rounded-lg text-sm font-semibold ${direction === d ? 'bg-white shadow-sm' : 'text-slate-600'}`}>
+            className={`min-h-11 rounded-lg text-sm font-semibold transition-colors ${direction === d
+              ? 'bg-emerald-400/15 text-emerald-100 ring-1 ring-emerald-400/30' : 'text-slate-400 hover:text-slate-200'}`}>
             {d === 'EXPENSE' ? 'Gasto' : 'Entrada'}
           </button>
         ))}

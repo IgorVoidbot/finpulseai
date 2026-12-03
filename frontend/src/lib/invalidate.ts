@@ -5,6 +5,7 @@ export async function invalidateFinancialData(queryClient: QueryClient): Promise
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ['transactions'] }),
     queryClient.invalidateQueries({ queryKey: ['accounts'] }),
+    queryClient.invalidateQueries({ queryKey: ['bills'] }),
     queryClient.invalidateQueries({ queryKey: ['safe-balance'] }),
     queryClient.invalidateQueries({ queryKey: ['plan'] }),
   ]);

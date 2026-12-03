@@ -99,6 +99,52 @@ describe('TransactionsPage', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent("Data inválida: '32/03/2026' (linha 3)");
   });
 
+  it('busca na descrição (sem acento), filtra por conta e resume entradas e saídas visíveis', async () => {
+    const twoAccounts = [...accounts, { ...accounts[0]!, id: 'acc-2', name: 'Poupança Caixa', type: 'RESERVE' as const }];
+    stubApi({
+      'GET /api/v1/accounts': { body: twoAccounts },
+      'GET /api/v1/transactions': () => ({ body: page([
+        tx('t1', 'MERCADO PÃO DOURADO', '-120.40', 'GROCERIES'), tx('t2', 'Mercadinho da Vila', '-9.60', 'GROCERIES'),
+        tx('t3', 'PAGTO SALARIO', '4500.00', 'INCOME'), tx('t4', 'NETFLIX', '-39.90', 'LEISURE'),
+      ]) }),
+    });
+    const fetchFn = vi.mocked(fetch);
+    renderWithProviders(<TransactionsPage />);
+    await screen.findByRole('list', { name: 'Lista de transações' });
+    expect(screen.getByTestId('summary-count')).toHaveTextContent('4');
+    expect(screen.getByTestId('summary-in')).toHaveTextContent('R$ 4.500,00');
+    expect(screen.getByTestId('summary-out')).toHaveTextContent('R$ 169,90');
+    // Gasto essencial marcado só nas categorias essenciais.
+    const items = within(screen.getByRole('list', { name: 'Lista de transações' })).getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent('Gasto essencial');
+    expect(items[3]).not.toHaveTextContent('Gasto essencial');
+
+    await userEvent.type(screen.getByLabelText('Buscar na descrição'), 'mercado pao');
+    expect(await screen.findByText('Resultados da busca, com os filtros aplicados.')).toBeInTheDocument();
+    const found = within(screen.getByRole('list', { name: 'Lista de transações' })).getAllByRole('listitem');
+    expect(found).toHaveLength(1);
+    expect(found[0]).toHaveTextContent('MERCADO PÃO DOURADO');
+    expect(screen.getByTestId('summary-out')).toHaveTextContent('R$ 120,40');
+    expect(screen.getByTestId('summary-in')).toHaveTextContent('R$ 0,00');
+
+    await userEvent.selectOptions(screen.getByLabelText('Conta'), 'acc-2');
+    await vi.waitFor(() => expect(fetchFn.mock.calls.map((c) => String(c[0])))
+      .toContainEqual(expect.stringMatching(/size=200.*accountId=acc-2|accountId=acc-2.*size=200/)));
+  });
+
+  it('mostra um toast ao salvar a categoria', async () => {
+    stubApi({
+      'GET /api/v1/accounts': { body: accounts },
+      'GET /api/v1/transactions': { body: page([tx('t1', 'UBER TRIP', '-22.00', 'UNCATEGORIZED')]) },
+      'PATCH /api/v1/transactions/t1/category': { body: { transaction: tx('t1', 'UBER TRIP', '-22.00', 'TRANSPORT'),
+        learnedKeyword: null, reappliedCount: 0 } },
+    });
+    renderWithProviders(<TransactionsPage />);
+    await userEvent.click(await screen.findByLabelText('Ao corrigir, aplicar a todas do mesmo estabelecimento'));
+    await userEvent.selectOptions(screen.getByLabelText('Categoria de UBER TRIP'), 'TRANSPORT');
+    expect(await screen.findByText('Categoria salva.')).toBeInTheDocument();
+  });
+
   it('fecha o modal com Esc', async () => {
     stubApi({ 'GET /api/v1/accounts': { body: accounts }, 'GET /api/v1/transactions': { body: page([]) } });
     renderWithProviders(<TransactionsPage />);

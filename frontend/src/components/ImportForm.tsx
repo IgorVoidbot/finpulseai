@@ -40,14 +40,14 @@ export function ImportForm({ accounts }: { accounts: Account[] }) {
       <SelectField label="Conta do extrato" value={accountId} onChange={(e) => setAccountId(e.target.value)}
         options={usable.map((a) => ({ value: a.id, label: a.name }))} />
       <div>
-        <label htmlFor="statement-file" className="mb-1 block text-sm font-medium text-slate-700">Arquivo</label>
+        <label htmlFor="statement-file" className="mb-1.5 block text-sm font-medium text-slate-300">Arquivo</label>
         <input id="statement-file" type="file" accept=".csv,.ofx,text/csv,application/x-ofx"
           aria-invalid={fileError ? true : undefined}
           onChange={(e) => { setFile(e.target.files?.[0] ?? null); upload.reset(); }}
-          className="block w-full text-sm file:mr-3 file:min-h-11 file:rounded-xl file:border-0 file:bg-brand-50 file:px-4 file:font-semibold file:text-brand-700" />
+          className="block w-full text-sm text-slate-300 file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-xl file:border file:border-emerald-400/30 file:bg-emerald-400/10 file:px-4 file:font-semibold file:text-emerald-200" />
         {fileError
-          ? <p className="mt-1 text-sm text-red-600">{fileError}</p>
-          : <p className="mt-1 text-xs text-slate-500">CSV com colunas Data, Descrição e Valor, ou OFX do seu banco. Reimportar não duplica.</p>}
+          ? <p className="mt-1 text-sm text-rose-300">{fileError}</p>
+          : <p className="mt-1 text-xs text-slate-400">CSV com colunas Data, Descrição e Valor, ou OFX do seu banco. Reimportar não duplica.</p>}
       </div>
 
       {result && (

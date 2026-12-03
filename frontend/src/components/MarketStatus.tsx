@@ -14,10 +14,12 @@ export function MarketStatus({ market }: { market: MarketInfo }) {
         </Alert>
       )}
       {ind && (
-        <p className="text-xs text-slate-500">
-          Selic {formatPercent(ind.selic.value)} · CDI {formatPercent(ind.cdi.value)} · IPCA 12 meses {formatPercent(ind.ipca12m.value)}
+        <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-400">
+          <span>Selic <span className="tabular text-slate-200">{formatPercent(ind.selic.value)}</span></span>
+          <span>CDI <span className="tabular text-slate-200">{formatPercent(ind.cdi.value)}</span></span>
+          <span>IPCA 12 meses <span className="tabular text-slate-200">{formatPercent(ind.ipca12m.value)}</span></span>
           {[ind.selic, ind.cdi, ind.ipca12m].some((i) => i.stale) && (
-            <span className="ml-1 font-medium text-amber-700">(último valor conhecido, de {formatShortDate(ind.selic.referenceDate)})</span>
+            <span className="font-medium text-amber-300">(último valor conhecido, de {formatShortDate(ind.selic.referenceDate)})</span>
           )}
         </p>
       )}
