@@ -1,15 +1,31 @@
 # FinPulse AI
 
-Analisador de fluxo de caixa que calcula o **Saldo Livre Real** (quanto dá para investir hoje sem comprometer faturas, contas e gastos essenciais até o próximo salário) e o transforma em um **plano educacional de microaporte**: reserva de emergência primeiro, diversificação depois, explicado em linguagem simples.
+Inteligência de fluxo de caixa pessoal para responder a uma pergunta: **quanto dinheiro posso guardar hoje sem comprometer minhas necessidades até o próximo salário e depois dele?**
 
-> **Aviso educacional (CVM):** conteúdo educacional. Não é recomendação de investimento. Avalie com um profissional certificado. O plano é apresentado por **classe de ativo**; os tickers aparecem só como exemplos ilustrativos da classe. O app não executa ordens, não custodia recursos e não promete rentabilidade (Resoluções CVM 19 e 20; `PRD.md` §8).
+O núcleo é o **Saldo Livre Real**: quanto do saldo pode sair da conta sem comprometer faturas, contas fixas e gastos essenciais até o próximo salário, calculado por um motor determinístico e auditável. A partir dessa sobra, o app monta um **plano educacional** (reserva de emergência primeiro, diversificação depois) explicado em linguagem simples.
+
+> **Estágio (2026-12-03):** MVP avançado, em transição para confiabilidade operacional e validação de produto. **Ainda não está pronto para dados financeiros reais de terceiros:** há defeitos de integridade conhecidos que podem deixar o Saldo Livre otimista em cenários específicos (`RISKS.md`, R-01, R-02, R-04 e R-07), e a correção deles é a Sprint 7. Sem usuários externos até agora e sem validação de mercado.
+
+### O que existe e o que está planejado
+
+| Implementado e testado (Sprints 1 a 6) | Planejado (Sprints 7 a 11, `TASKS.md`), ainda **não** existe |
+| :--- | :--- |
+| Saldo Livre Real com calendário bancário, faturas, contas fixas, essenciais e margem | Referência temporal e origem do saldo, registro de ajustes, conciliação entre fontes (Sprint 7) |
+| Alocador Risco-Primeiro (R0–R5) e simulador de microaportes | Financial Confidence Engine: HIGH / LIMITED / INSUFFICIENT com motivos (Sprint 7) |
+| Importação CSV/OFX com dedup, categorização por regras com aprendizado, lançamento manual | CI, varredura de dependências, CSP, limite de tentativas, reautenticação, backups com restauração testada, monitoramento (Sprint 8) |
+| Indicadores BCB e cotações Brapi com cache e fallback | Quick Scan sem cadastro e modo demonstração (Sprint 9) |
+| Explicação por templates; LLM opcional atrás de guardrail (desligado por padrão) | Beta privado (~20 pessoas) e decisão estratégica por evidência (Sprints 10 e 11) |
+| JWT, isolamento por usuário, `DELETE /me` (LGPD), logs sem PII, Docker Compose | Sem compromisso de data: Open Finance, app nativo, integração com corretora e outros itens congelados (PRD §0.4) |
+
+> **Aviso educacional (CVM):** conteúdo educacional. Não é recomendação de investimento. Avalie com um profissional certificado. O plano é apresentado por **classe de ativo**; os tickers aparecem só como exemplos ilustrativos da classe. O app não executa ordens, não custodia recursos e não promete rentabilidade (Resoluções CVM 19 e 20; `PRD.md` §8). O aviso não substitui avaliação jurídica: o enquadramento regulatório ainda não foi avaliado por especialista (`PRD.md` §8.1), e nada aqui declara conformidade.
 
 | Documento | Para quê |
 | :--- | :--- |
-| [`PRD.md`](PRD.md) | O quê e por quê: especificação dos motores, invariantes, arquitetura, registro de decisões |
-| [`TASKS.md`](TASKS.md) | Checklist de sprints e backlog |
-| [`PROGRESS.md`](PROGRESS.md) | Onde a última sessão parou (handoff entre agentes) |
-| [`AGENTS.md`](AGENTS.md) | Regras para agentes de IA (Claude Code, Codex) |
+| [`PRD.md`](PRD.md) | O quê e por quê: missão, estratégia e escopo (§0), especificação dos motores, invariantes, requisitos de confiabilidade, portões de fase, registro de decisões |
+| [`TASKS.md`](TASKS.md) | Checklist de sprints, critérios de aceitação e backlog priorizado |
+| [`PROGRESS.md`](PROGRESS.md) | Onde a última sessão parou (handoff entre agentes) e evidências |
+| [`RISKS.md`](RISKS.md) | Registro de riscos técnicos, operacionais, comerciais e regulatórios (P0 a P3) |
+| [`AGENTS.md`](AGENTS.md) | Regras, protocolo de execução e critérios de GO/NO-GO para agentes de IA (Claude Code, Codex) |
 | [`agents/`](agents/) | Papéis especializados (backend, motores, frontend, IA, QA, revisor) |
 
 ## Arquitetura

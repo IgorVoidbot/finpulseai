@@ -20,15 +20,16 @@ Revise o diff atual (`git diff HEAD` e `git status` para arquivos novos) ou o qu
 6. Log com valor, descrição de transação, e-mail, senha ou token.
 7. Texto de LLM exibido sem passar pelo `OutputGuardrail`; dado pessoal enviado a serviço externo sem `PiiScrubber`.
 8. Motor (`engine/*`) importando Spring, JPA ou I/O, ou usando `LocalDate.now()`.
+9. Escrita de saldo sem lock ou restrição no banco, sem registro de origem/instante (depois da S7-02), ou que possa criar, duplicar ou apagar valor; cenário em que o Saldo Livre sai **maior** do que deveria (viola a falha segura do PRD §0.5).
 
 **Importantes**
-9. Lógica do motor divergente do PRD §4 (ex.: fatura que vence depois do salário sendo deduzida; conta fixa no cartão deduzida em dobro; teto setorial aplicado ao aporte em vez da carteira).
-10. Bordas exigidas pelo PRD §6.2.4 sem teste.
-11. Texto ao usuário com promessa de retorno, "recomendação" de ativo específico ou sem o aviso educacional (PRD §8).
-12. Entidade JPA vazando no controller; N+1 evidente; transação ausente em escrita.
+10. Lógica do motor divergente do PRD §4 (ex.: fatura que vence depois do salário sendo deduzida; conta fixa no cartão deduzida em dobro; teto setorial aplicado ao aporte em vez da carteira).
+11. Bordas exigidas pelo PRD §6.2.4 sem teste.
+12. Texto ao usuário com promessa de retorno, "recomendação" de ativo específico ou sem o aviso educacional (PRD §8).
+13. Entidade JPA vazando no controller; N+1 evidente; transação ausente em escrita.
 
 **Menores**
-13. Nomes confusos, duplicação clara, código morto.
+14. Nomes confusos, duplicação clara, código morto.
 
 ## Formato da resposta
 ```
@@ -44,3 +45,4 @@ Revise o diff atual (`git diff HEAD` e `git status` para arquivos novos) ou o qu
 ...
 ```
 Sem bloqueadores e sem importantes → APROVADO. Seja direto e não elogie.
+Equivalência com o `AGENTS.md`: APROVADO e APROVADO COM RESSALVAS (ressalvas tratadas ou registradas no backlog) → **GO**; REPROVADO → **NO-GO**.

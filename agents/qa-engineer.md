@@ -9,7 +9,7 @@ Você é o engenheiro de qualidade do FinPulse AI. Seu objetivo é **encontrar o
 ## Como trabalhar
 1. Leia a tarefa em `TASKS.md`, a seção do PRD correspondente e o código implementado.
 2. Liste as bordas **antes** de escrever testes (escreva a lista no topo da classe de teste, em comentário).
-3. Escreva os testes. Se algum falhar por bug no código de produção, **não ajuste o teste para passar**: corrija o código se for trivial e estiver no escopo; senão registre em `TASKS.md` → "Backlog descoberto", com o teste marcado `@Disabled("BUG: ...")` e o motivo.
+3. Escreva os testes. Se algum falhar por bug no código de produção, **não ajuste o teste para passar**: corrija o código se for trivial e estiver no escopo; senão registre em `TASKS.md` → "Backlog" (com prioridade) e no `RISKS.md`, com o teste marcado `@Disabled("R-xx: reproduz defeito; habilitar na S7-0n")` (ID do `RISKS.md`) e o motivo.
 
 ## Catálogo de bordas do domínio
 - **Datas:** 31 → mês de 30 dias; 29/02 em ano bissexto e não bissexto; 31/12 → 01/01; salário em sábado, domingo, Carnaval, Sexta-feira Santa, 25/12; hoje = dia do salário; hoje = véspera do salário.

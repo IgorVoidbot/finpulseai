@@ -4,12 +4,35 @@
 
 ## Estado atual
 
-- **Fase:** MVP concluído (Sprints 1 a 5) + Sprint 6 (polimento do frontend)
-- **Sprint atual:** 6. S6-01 a S6-03 concluídas
-- **Última tarefa concluída:** S6-03 (lançamento manual atualiza o saldo da conta)
-- **Próxima tarefa imediata:** decidir a regra do lançamento no mesmo dia da confirmação do saldo (backlog). Depois, escolher no "Backlog descoberto" do `TASKS.md`.
-- **Status dos testes:** `./mvnw verify` → 362 de unidade + 66 de integração, offline · frontend 86 testes + lint + build OK (2026-12-03).
-- **Repositório:** `origin` = https://github.com/IgorVoidbot/finpulseai (branch `main`), um commit por tarefa.
+- **Estágio estratégico:** MVP avançado, em transição para confiabilidade operacional e validação de produto (PRD §0, reset FINPULSE-STRATEGIC-RESET-001 em 2026-12-03).
+- **Sprint atual:** nenhuma em execução. Sprints 1 a 6 concluídas (S6-01 a S6-03; a Sprint 6 foi encerrada pelo reset). Sprints 7 a 11 planejadas no `TASKS.md`.
+- **Última tarefa concluída:** S6-03 (código). Depois dela, só a reorganização documental desta sessão.
+- **Próxima tarefa executável:** **S7-01**, que reproduz os defeitos de integridade e decide o modelo do saldo (ADR-001). Sem mudança em `src/main`. **Status: pronta, aguardando autorização do fundador.**
+- **Status dos testes (executados nesta sessão, 2026-12-03, sobre o commit `e78860c`):** `./mvnw verify` → 362 de unidade + 66 de integração, 0 falha, 0 erro, 0 ignorado · `npm test` → 86 testes em 17 arquivos · `npm run lint` sem aviso · `npm run build` OK. Total: 514, igual ao reportado pela S6-03.
+- **Repositório:** `origin` = https://github.com/IgorVoidbot/finpulseai (branch `main`), um commit por tarefa. Nenhum push nesta sessão.
+
+### Impedimentos e decisões pendentes
+- **Autorização do fundador** para iniciar a Sprint 7 (o GO desta sessão é só de prontidão técnica).
+- **Decisões de produto** D-01 a D-06 (PRD §0.7). A D-01 bloqueia a S7-02; D-02 e D-03 bloqueiam a S7-08; a D-04 bloqueia a S7-10.
+- **Defeitos P0 abertos:** R-01, R-02, R-04 e R-07 (`RISKS.md`). Até o G1, o Saldo Livre pode sair otimista nesses cenários, e o produto **não** deve ser usado com dados reais de terceiros.
+- **Revisão independente:** nesta sessão só havia o subagente `reviewer`, do mesmo modelo. Não houve revisão por outro CLI ou modelo (R-30).
+
+### Notas do reset estratégico (2026-12-03, FINPULSE-STRATEGIC-RESET-001)
+- **Escopo da sessão:** só documentação e planejamento. Nenhum arquivo em `backend/` ou `frontend/` foi alterado; nenhuma dependência instalada; nenhum schema, segredo ou configuração de produção tocado; sem push nem deploy.
+- **Auditoria: estado documentado × efetivo**
+  - Contagem de testes confirmada por execução (ver acima). Árvore limpa no início, em `e78860c`.
+  - Migrations: V1 e V2. Pacotes conferem com o PRD §9.2 (mais `portfolio/` e `shared/text`, `shared/event`, que o §9.2 não lista).
+  - **Divergência:** o PRD §5.1 lista um "guia de compra passo a passo" que não existe no código. Registrado no PRD §0.4 e no backlog (P3).
+  - **Divergência:** não existe CI (`.github/` ausente) apesar de o `origin` existir. Vira a S8-01.
+  - **Defeitos confirmados por leitura de código (ainda sem teste que os reproduza):**
+    - R-02 é mais amplo do que o backlog dizia. `ImportService.maybeUpdateBalance` compara só datas, e `Account.applyDelta` não move `balanceUpdatedAt`; por isso um OFX com `DTASOF` ≥ data da confirmação, mas gerado **antes** de deltas posteriores, os apaga (manual ou aporte), não só o do aporte. Além disso, `Account.updateBalance` grava `Instant.now()`, não o `DTASOF` (caminho b do R-02, apontado pela revisão).
+    - R-04 (novo): `CashflowService` usa `findEarliestOccurredOn(userId)` como início do histórico.
+    - R-07 (novo): `BillReconciler.pending` e `CardInvoiceCalculator` só consideram vencimentos a partir de `cycleStart`, então contas fixas e faturas vencidas em ciclos anteriores somem.
+    - R-01 foi reclassificado como **ambiguidade de modelo** (a regra inclusiva da S6-03 foi escolhida de propósito; a regra oposta erra no sentido contrário).
+  - **Atenção:** o `.env` local está com `APP_AI_EXPLAINER_ENABLED=true`. Não foi alterado (restrição desta sessão). O padrão versionado é `false`; desligar em qualquer ambiente de beta (E-03).
+- **Decisões** (PRD §0.6 e §11): E-01 integridade antes de funcionalidades; E-02 referência temporal + registro de ajustes em vez de partidas dobradas (a confirmar na ADR-001); E-03 LLM desligado no beta; E-04 beta começa com dados fictícios; E-05 nada externo sem autorização; E-06 o Quick Scan reutiliza o motor puro, sem persistir nada.
+- **Revisão independente:** subagente `reviewer` (mesmo modelo; independente só de contexto) → **APROVADO COM RESSALVAS**, sem bloqueador. Todos os 7 pontos importantes e os 5 menores foram aplicados: referência R-12→R-24 no PRD §8.1; lista de P0 no E-01; caminho (b) do R-02; R-07 confirmado também para faturas (`CardInvoiceCalculator`); R-01 como ambiguidade, com o teste de regressão movido para a S7-02; S7-06 com a V4 própria e sem bloquear várias reservas legítimas; dependências da S10-04; circularidade da D-04; "dedup por conta"; convenção de `@Disabled`; nota sobre o `.env`.
+- **Documentos:** PRD 3.0 (§0 estratégia, §8.1 regulatório, §12 confiabilidade e Financial Confidence Engine, §13 portões G1 a G4, mapa de fonte de verdade); TASKS (prioridade atual, DoD com evidência e revisão, Sprints 7 a 11 com dependências e critérios de aceitação, backlog com destino de cada item, as 61 linhas originais preservadas e conferidas por script); `RISKS.md` novo (R-01 a R-32, P0 a P3); AGENTS (protocolo de 15 passos, GO/NO-GO, limites); CLAUDE (aponta para o protocolo); README (posicionamento, implementado × planejado). `STRATEGY.md` e `ROADMAP.md` **não** foram criados, para evitar duplicação.
 
 ### Notas da Sprint 6
 - **S6-03 (lançamento manual atualiza o saldo):**
@@ -161,3 +184,4 @@
 | 2026-12-03 | Claude Code (Opus 5.5) | S6-01 FinPulse Obsidian (tema, slider, Contas fixas, Configurações, Transações) | frontend 81 + lint + build · backend inalterado |
 | 2026-12-03 | Claude Code (Opus 5.5) | S6-02 Loop no onboarding (cache do guarda, revalidação, envio duplo) + teste ponta a ponta | frontend 84 + lint + build · backend inalterado |
 | 2026-12-03 | Claude Code (Opus 5.5) | S6-03 Lançamento manual ajusta saldo (lock, delta), aporte com lock + delta, invalidação no frontend + 2 revisões | backend 362 + 66 (offline) · frontend 86 |
+| 2026-12-03 | Claude Code (Opus 5.5) | FINPULSE-STRATEGIC-RESET-001: auditoria, PRD 3.0, Sprints 7 a 11, RISKS.md, protocolo de agentes. Só documentação | backend 362 + 66 · frontend 86 + lint + build (executados na sessão) · código inalterado |
