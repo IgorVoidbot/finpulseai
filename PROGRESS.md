@@ -4,20 +4,72 @@
 
 ## Estado atual
 
-- **Estágio estratégico:** MVP avançado, em transição para confiabilidade operacional e validação de produto (PRD §0, reset FINPULSE-STRATEGIC-RESET-001 em 2026-12-03).
-- **Sprint atual:** nenhuma em execução. Sprints 1 a 6 concluídas (S6-01 a S6-03; a Sprint 6 foi encerrada pelo reset). Sprints 7 a 11 planejadas no `TASKS.md`.
-- **Última tarefa concluída:** S6-03 (código). Depois dela, só a reorganização documental desta sessão.
-- **Próxima tarefa executável:** **S7-01**, que reproduz os defeitos de integridade e decide o modelo do saldo (ADR-001). Sem mudança em `src/main`. **Status: pronta, aguardando autorização do fundador.**
-- **Status dos testes (executados nesta sessão, 2026-12-03, sobre o commit `e78860c`):** `./mvnw verify` → 362 de unidade + 66 de integração, 0 falha, 0 erro, 0 ignorado · `npm test` → 86 testes em 17 arquivos · `npm run lint` sem aviso · `npm run build` OK. Total: 514, igual ao reportado pela S6-03.
-- **Repositório:** `origin` = https://github.com/IgorVoidbot/finpulseai (branch `main`), um commit por tarefa. Nenhum push nesta sessão.
+- **Estágio estratégico:** MVP avançado, em transição para confiabilidade operacional e validação de produto (PRD §0).
+- **Missão corrente:** FINPULSE-STRATEGIC-RESET-002, revisão corretiva da documentação depois do **NO-GO do Codex** sobre a RESET-001 (commit `beebdd0`): 3 CRITICAL, 6 HIGH, 4 MEDIUM, 1 LOW. Só documentação e planejamento.
+- **Sprint atual:** nenhuma em execução. Sprints 1 a 6 concluídas; Sprints 7 a 11 replanejadas no `TASKS.md`.
+- **Última tarefa de código concluída:** S6-03 (`e78860c`).
+- **Próxima tarefa executável:** **S7-01**, investigação técnica com matriz M-01 a M-15 e ADR-001, sem mudança em `src/main`; tem portão próprio, o A-INV. **Bloqueada por:** (1) nova revisão independente desta documentação (A-DOC); (2) autorização do fundador.
+- **O parecer do Codex sobre a RESET-001 continua valendo (NO-GO)** até uma nova revisão. Esta sessão não emite aprovação em nome do Codex. O "GO técnico para a Sprint 7" registrado na RESET-001 está **revogado**.
+
+### Evidência executada nesta sessão (RESET-002)
+
+| Campo | Valor |
+| :--- | :--- |
+| SHA | `beebdd0` (branch `main`), com mudanças não commitadas **só** em arquivos `.md` |
+| Comandos | `cd backend && ./mvnw -q verify`; `cd frontend && npm test`, `npm run lint`, `npm run build` |
+| Resultado | backend 362 de unidade + 66 de integração, 0 falha, 0 erro, 0 ignorado (EXIT=0); frontend 86 testes em 17 arquivos, lint sem aviso, build OK |
+| Data | 2026-12-03, das 12:36 às 12:37 (America/Sao_Paulo) |
+| Ambiente | Linux, JDK 25.0.5.1, Node 22.22.1, Docker 29.9.2 (Testcontainers local) |
+| Relatórios | `backend/target/surefire-reports`, `backend/target/failsafe-reports` (não versionados); log em scratchpad local |
+| Limitações | sem CI; sem teste manual; nenhum teste de reprodução dos defeitos existe ainda (é a S7-01); defeitos confirmados só por leitura de código |
 
 ### Impedimentos e decisões pendentes
-- **Autorização do fundador** para iniciar a Sprint 7 (o GO desta sessão é só de prontidão técnica).
-- **Decisões de produto** D-01 a D-06 (PRD §0.7). A D-01 bloqueia a S7-02; D-02 e D-03 bloqueiam a S7-08; a D-04 bloqueia a S7-10.
-- **Defeitos P0 abertos:** R-01, R-02, R-04 e R-07 (`RISKS.md`). Até o G1, o Saldo Livre pode sair otimista nesses cenários, e o produto **não** deve ser usado com dados reais de terceiros.
-- **Revisão independente:** nesta sessão só havia o subagente `reviewer`, do mesmo modelo. Não houve revisão por outro CLI ou modelo (R-30).
+- **A-DOC:** nova revisão independente (Codex) desta documentação.
+- **Autorização do fundador** para a S7-01.
+- **Decisões:** D-01, D-04, D-07, D-08 e D-09 bloqueiam tarefas do G1; D-02 (escopo de investimento no beta), D-05, D-06 e D-10 bloqueiam a Sprint 8 ou o beta; D-03 está adiada (PRD §0.7).
+- **Achado novo da investigação documental:** `Account` grava `Instant.now()` direto e ignora o `Clock` injetável (tratado na S7-01 por teste e na S7-02 por código).
+- **Riscos P0 abertos (nenhum corrigido tecnicamente):** R-01, R-02, R-03, R-04, R-07, R-33, R-34, R-35, R-36.
+- **Revisão desta sessão:** subagente `reviewer` (mesmo modelo; independente só de contexto, R-30) → **APROVADO COM RESSALVAS**, sem bloqueador. Ele conferiu no código as afirmações de R-03, R-33, R-34, R-35, R-36 e R-37. Os 9 pontos importantes e os 10 menores foram aplicados:
+  - contrato de `POST /contributions` (404 com a flag desligada × 409 com INSUFFICIENT);
+  - RF-I7b fora do G1;
+  - caminho crítico S7-02 → S7-13;
+  - S7-08 "fora do G1, no caminho crítico do beta";
+  - exceção da E-07 para as escritas de saldo do aporte;
+  - rebaixamento da E-02 registrado no §11;
+  - termo C do §4.1 corrigido;
+  - mecanismo do R-07 corrigido (`cycleStart`, `ABSORBER_LOOKBACK_DAYS = 40`, contas fixas sem ocorrência persistida) e ocorrências persistidas na S7-07;
+  - ordem das migrations;
+  - relógio de teste e `balance_updated_at` via JDBC na S7-01;
+  - menores: E-01, §13.2, S9-05, §8.1, D-02 global, R-08 no G1, tempo verbal, README, ordem do §0.7.
+  - **Isso não substitui a A-DOC:** a revisão decisiva é a nova revisão do Codex.
+- **`.env` local** com `APP_AI_EXPLAINER_ENABLED=true` (não alterado; o padrão versionado é `false`).
 
-### Notas do reset estratégico (2026-12-03, FINPULSE-STRATEGIC-RESET-001)
+### Notas da RESET-002 (2026-12-03): matriz de resolução dos 14 achados do Codex
+
+**Legenda.** *Documental*: RESOLVIDO DOCUMENTALMENTE = incorporado a requisito, tarefa e critério de aceitação. *Técnico*: **ABERTO** em todos os casos, porque nenhuma linha de código foi alterada (E-10). O texto original do relatório do Codex não estava disponível nesta sessão; a coluna "Evidência original" usa o resumo do achado recebido do fundador.
+
+| ID | Sev. | Problema | Evidência original | Verificação nesta sessão | Documentos | Tarefa | Critério de aceitação (resumo) | Documental | Técnico |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| C01 | CRITICAL | Editar a conta sobrescreve o saldo | `AccountsSettings.tsx`, `AccountService.java` | **Confirmado.** `AccountService.update` sempre chama `updateBalance` (valor + `balanceUpdatedAt=now`); `UpdateAccountRequest.balance` é `@NotNull`; a tela reenvia `value ?? account.balance` carregado quando o formulário abriu; o onboarding também usa o `PUT` | RISKS (R-33), PRD (RF-I9, D-08), TASKS | S7-01 (M-07, ADR), S7-12 | Nome e metadados não mudam saldo nem data de confirmação; versão velha não sobrescreve; duas abas sem perda; teste do comportamento anterior | RESOLVIDO DOCUMENTALMENTE | ABERTO |
+| C02 | CRITICAL | OFX sem identidade nem moeda | Importação OFX | **Confirmado.** `OfxStatementParser` não lê `BANKID`/`ACCTID`/`ACCTTYPE`/`CURDEF`; junta os `STMTTRN` de todos os extratos do arquivo; usa o primeiro `LEDGERBAL`; `maybeUpdateBalance` decide só pela data | RISKS (R-34), PRD (RF-I10, D-09), TASKS | S7-01 (M-08), S7-03 | A ≠ B não altera; moeda incompatível não atualiza; vários extratos tratados; vínculo desconhecido resolvido com segurança; transações com identidade | RESOLVIDO DOCUMENTALMENTE | ABERTO |
+| C03 | CRITICAL | INSUFFICIENT só escondia o plano; zero representando desconhecido | Contrato do motor de confiança | **Confirmado.** O motor sempre devolve `safeToInvest`, e o `max(0, …)` não distingue zero calculado de desconhecido | RISKS (R-36), PRD §12.2 (estados, critérios I1–I6/L1–L6, contrato por canal), AGENTS (invariante "desconhecido não é zero") | S7-10 | `null` + `INDETERMINATE`; nenhuma moeda na tela; testes de API e frontend (a) a (e) | RESOLVIDO DOCUMENTALMENTE | ABERTO |
+| H01 | HIGH | S7-01 sem matriz verificável | Plano da S7-01 | Procedente: a S7-01 anterior não tinha estado inicial, relógio nem resultado esperado/observado | TASKS (S7-01 reescrita, M-01 a M-15, tipos de teste), PRD §13.1 (A-INV), AGENTS (exceção da investigação) | S7-01 | Matriz completa; cada P0 reproduzido; S6-03 preservada; A-INV ≠ G1 | RESOLVIDO DOCUMENTALMENTE | ABERTO (investigação não executada) |
+| H02 | HIGH | Modelo temporal tratado como decidido | E-02 da RESET-001 | Procedente | PRD (E-02 revisada, §12.3), TASKS (S7-01) | S7-01, S7-02 | ADR com as distinções e casos do §12.3; partidas dobradas não autorizadas | RESOLVIDO DOCUMENTALMENTE | ABERTO |
+| H03 | HIGH | Idempotência e deduplicação | Plano da Sprint 7 | **Confirmado:** não há `Idempotency-Key`; o manual usa `MANUAL:<uuid aleatório>`; `ContributionService.confirm` não tem chave. **Ampliado:** pagamento e estorno de cartão duplicados são otimistas, por isso o R-03 subiu para P0 | RISKS (R-35, R-03→P0), PRD (RF-I4, RF-I11), TASKS (S7-13, S7-04) | S7-13, S7-04 | Reenvio não repete efeito; compras idênticas preservadas; efeitos em saldo, carteira, histórico e faturas | RESOLVIDO DOCUMENTALMENTE | ABERTO |
+| H04 | HIGH | Cobertura e obrigações vencidas | S7-05, S7-07 | **Confirmado** e precisado: contas fixas não têm ocorrência persistida e são geradas só a partir de `cycleStart`; faturas antes de `cycleStart − 40 dias` (`ABSORBER_LOOKBACK_DAYS`) são ignoradas; transações e pagamentos com mais de 150 dias (`TRANSACTION_WINDOW_DAYS`) não são carregados | RISKS (R-07 ampliado, R-38), PRD (RF-I5, RF-I6, critérios L2/L4), TASKS | S7-05, S7-07 | Cobertura por conta, fonte e intervalo; lacunas explícitas; obrigações não somem pela janela; parcial, dispensa e mudanças regradas; incerteza → confiança | RESOLVIDO DOCUMENTALMENTE | ABERTO |
+| H05 | HIGH | Núcleo acoplado ao módulo de investimento | G1 dependia da S7-08 | Procedente | PRD (§0.2, §0.4, E-07, E-09, §12.4, D-02/D-03), TASKS (módulo separado), RISKS (R-24), README | S7-08 (fora do G1; antes do beta) | Flag no backend com comportamento em API, frontend, explicações e aportes; teste "nenhum ticker" | RESOLVIDO DOCUMENTALMENTE | ABERTO |
+| H06 | HIGH | Segurança e privacidade do beta | G2 incompleto | Procedente | PRD (E-08, §12.5, D-10), TASKS (S8-05, S8-07, S8-12, S8-13), RISKS (R-13, R-25) | S8-05, S8-07, S8-12, S8-13, S8-11 | HTTP direto bloqueado; inventário, retenção e exclusão; restauração sem ressuscitar excluídos e validada além de contagem de linhas; incidentes | RESOLVIDO DOCUMENTALMENTE | ABERTO |
+| M01 | MEDIUM | Quick Scan implementado sem validação | Sprint 9, E-06 | Procedente | PRD (E-06 revisada), TASKS (Sprint 9 reorganizada) | S9-01 a S9-04 | Protótipo com dados fictícios → sessões → decisão → implementação condicionada | RESOLVIDO DOCUMENTALMENTE | N/A (não é defeito de código) |
+| M02 | MEDIUM | Validação comercial sem rigor | Sprint 10 | Procedente | PRD §12.6, TASKS (S10-03 a S10-06) | S10-02 a S10-06 | Denominador, janela e conclusão admissível por medida; fictício ≠ utilidade recorrente; intenção ≠ receita; pausa por incidente | RESOLVIDO DOCUMENTALMENTE | N/A |
+| M03 | MEDIUM | Comunicação acima da capacidade | README, PRD | **Confirmado.** O README da RESET-001 prometia "até o próximo salário **e depois dele**"; o PRD §1 tratava hipóteses como fatos; o §4.1 dizia que o usuário pode ajustar as categorias (não pode); o README dizia que o `LogPrivacyIT` "garante" | README, PRD (§0.1 horizonte, §1, §4.1, §0.4) | — | Horizonte = até o próximo salário estimado; hipóteses rotuladas; "implementado" ≠ "conformidade" | RESOLVIDO DOCUMENTALMENTE | N/A |
+| M04 | MEDIUM | Arredondamento prematuro da média | `SafeToInvestEngine` | **Confirmado:** `daily = normalize(spent ÷ divisor)` e depois × D, ou seja, R$ 100/30 × 30 = 99,90. Conflita com a decisão de 2026-12-02 (PRD §11), agora em revisão (D-07). Classificado como P1 (erro limitado a ≤ R$ 0,005 × D por categoria), mas dentro do G1 | RISKS (R-37), PRD (RF-I12, D-07, §11), TASKS (S7-05, M-14) | S7-05 | R$ 100,00 → R$ 100,00; `DECIMAL128` até a fronteira; exibição auditável | RESOLVIDO DOCUMENTALMENTE | ABERTO |
+| L01 | LOW | Referências internas e evidência sem rastreabilidade | Documentos | Verificado por script: todos os `§`, `R-`, `S-`, `D-`/`E-` citados existem. Corrigido: `§6.2.4` agora tem notação definida; "R-01 a R-08" virou lista explícita; §4.4 cita o `ExplainablePlan` real; §10 ganhou `/plan/simulation` | PRD (notação), AGENTS (formato de evidência), PROGRESS (evidência com SHA) | — | Toda evidência com SHA, comando, resultado, data, ambiente, relatório e limitações; relatos antigos marcados como históricos | RESOLVIDO DOCUMENTALMENTE | N/A |
+
+**Discordâncias:** nenhuma sobre o mérito. Uma divergência de **severidade**: o M04 fica como P1 (não P0), porque o erro tem limite calculável. Ele continua obrigatório no G1. O C01, o C02, o C03 e o H03 viraram P0, como pedido.
+
+**Mudanças documentais desta missão:** PRD 3.1; `RISKS.md` (R-33 a R-39; R-03 e R-07 revistos); `TASKS.md` (Sprints 7 a 11 replanejadas; S7-12, S7-13, S8-12 e S8-13 novas; módulo de investimento separado); `AGENTS.md` (formato de evidência, tipos de aprovação, invariante "desconhecido não é zero", limites); `README.md` (horizonte e hipóteses). Nenhum arquivo de código, teste, migration, configuração ou dependência foi alterado.
+
+### Notas do reset estratégico (2026-12-03, FINPULSE-STRATEGIC-RESET-001). Reprovado (NO-GO) pelo Codex; corrigido pela RESET-002 acima
 - **Escopo da sessão:** só documentação e planejamento. Nenhum arquivo em `backend/` ou `frontend/` foi alterado; nenhuma dependência instalada; nenhum schema, segredo ou configuração de produção tocado; sem push nem deploy.
 - **Auditoria: estado documentado × efetivo**
   - Contagem de testes confirmada por execução (ver acima). Árvore limpa no início, em `e78860c`.
@@ -185,3 +237,4 @@
 | 2026-12-03 | Claude Code (Opus 5.5) | S6-02 Loop no onboarding (cache do guarda, revalidação, envio duplo) + teste ponta a ponta | frontend 84 + lint + build · backend inalterado |
 | 2026-12-03 | Claude Code (Opus 5.5) | S6-03 Lançamento manual ajusta saldo (lock, delta), aporte com lock + delta, invalidação no frontend + 2 revisões | backend 362 + 66 (offline) · frontend 86 |
 | 2026-12-03 | Claude Code (Opus 5.5) | FINPULSE-STRATEGIC-RESET-001: auditoria, PRD 3.0, Sprints 7 a 11, RISKS.md, protocolo de agentes. Só documentação | backend 362 + 66 · frontend 86 + lint + build (executados na sessão) · código inalterado |
+| 2026-12-03 | Claude Code (Opus 5.5) | FINPULSE-STRATEGIC-RESET-002: revisão corretiva dos 14 achados do Codex (NO-GO sobre `beebdd0`). Só documentação | executados em `beebdd0` às 12:36: backend 362 + 66 · frontend 86 + lint + build · código inalterado · aguardando nova revisão independente |

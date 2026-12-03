@@ -1,21 +1,21 @@
 # FinPulse AI
 
-Inteligência de fluxo de caixa pessoal para responder a uma pergunta: **quanto dinheiro posso guardar hoje sem comprometer minhas necessidades até o próximo salário e depois dele?**
+Inteligência de fluxo de caixa pessoal. A pergunta que orienta o produto é: **quanto dinheiro posso guardar hoje sem comprometer minhas necessidades financeiras futuras?** Hoje ele responde só um pedaço dela: **o horizonte até o próximo salário estimado.**
 
-O núcleo é o **Saldo Livre Real**: quanto do saldo pode sair da conta sem comprometer faturas, contas fixas e gastos essenciais até o próximo salário, calculado por um motor determinístico e auditável. A partir dessa sobra, o app monta um **plano educacional** (reserva de emergência primeiro, diversificação depois) explicado em linguagem simples.
+O núcleo é o **Saldo Livre Real**: quanto do saldo da conta corrente pode sair sem comprometer as faturas, as contas fixas e os gastos essenciais **conhecidos pelo sistema até o próximo salário estimado** (o dia do perfil, antecipado pelo calendário bancário nacional). É calculado por um motor determinístico. Ele **não** considera necessidades depois desse horizonte nem compromissos que o sistema desconhece. A partir dessa sobra, o app monta um **plano educacional** (reserva de emergência primeiro, diversificação depois) explicado em linguagem simples.
 
-> **Estágio (2026-12-03):** MVP avançado, em transição para confiabilidade operacional e validação de produto. **Ainda não está pronto para dados financeiros reais de terceiros:** há defeitos de integridade conhecidos que podem deixar o Saldo Livre otimista em cenários específicos (`RISKS.md`, R-01, R-02, R-04 e R-07), e a correção deles é a Sprint 7. Sem usuários externos até agora e sem validação de mercado.
+> **Estágio (2026-12-03):** MVP avançado, em transição para confiabilidade operacional e validação de produto. **Não está pronto para dados financeiros reais nem para exposição externa:** há defeitos de integridade conhecidos (P0 no `RISKS.md`) que podem deixar o Saldo Livre otimista ou perder ajustes de saldo, e a correção deles é a Sprint 7. Sem usuários externos e sem validação de mercado. Os motivos pelos quais as pessoas não investem, o público-alvo, as faixas de sobra e qualquer potencial comercial são **hipóteses** (`PRD.md` §1).
 
 ### O que existe e o que está planejado
 
-| Implementado e testado (Sprints 1 a 6) | Planejado (Sprints 7 a 11, `TASKS.md`), ainda **não** existe |
+| Implementado, com testes automatizados (Sprints 1 a 6). Não equivale a integridade nem conformidade comprovadas | Planejado (Sprints 7 a 11, `TASKS.md`), ainda **não** existe |
 | :--- | :--- |
-| Saldo Livre Real com calendário bancário, faturas, contas fixas, essenciais e margem | Referência temporal e origem do saldo, registro de ajustes, conciliação entre fontes (Sprint 7) |
-| Alocador Risco-Primeiro (R0–R5) e simulador de microaportes | Financial Confidence Engine: HIGH / LIMITED / INSUFFICIENT com motivos (Sprint 7) |
+| Saldo Livre Real com calendário bancário, faturas, contas fixas, essenciais e margem | Referência temporal e origem do saldo, registro de ajustes, identidade e moeda do OFX, idempotência, conciliação entre fontes (Sprint 7) |
+| Alocador Risco-Primeiro (R0–R5) e simulador de microaportes. Existem no código, mas **não estão autorizados para exposição externa** sem parecer jurídico (`PRD.md` §12.4) | Financial Confidence Engine: HIGH / LIMITED / INSUFFICIENT com motivos, e Saldo Livre "indeterminado" em vez de um número quando faltam dados (Sprint 7) |
 | Importação CSV/OFX com dedup, categorização por regras com aprendizado, lançamento manual | CI, varredura de dependências, CSP, limite de tentativas, reautenticação, backups com restauração testada, monitoramento (Sprint 8) |
-| Indicadores BCB e cotações Brapi com cache e fallback | Quick Scan sem cadastro e modo demonstração (Sprint 9) |
+| Indicadores BCB e cotações Brapi com cache e fallback | Protótipo de validação do Quick Scan; implementação só se o protótipo mostrar valor. Modo demonstração (Sprint 9) |
 | Explicação por templates; LLM opcional atrás de guardrail (desligado por padrão) | Beta privado (~20 pessoas) e decisão estratégica por evidência (Sprints 10 e 11) |
-| JWT, isolamento por usuário, `DELETE /me` (LGPD), logs sem PII, Docker Compose | Sem compromisso de data: Open Finance, app nativo, integração com corretora e outros itens congelados (PRD §0.4) |
+| JWT, isolamento por usuário, `DELETE /me` (LGPD), logs configurados para não registrar dados pessoais (verificados pelo `LogPrivacyIT` nos fluxos que ele cobre), Docker Compose | Sem compromisso de data: Open Finance, app nativo, integração com corretora e outros itens congelados (PRD §0.4) |
 
 > **Aviso educacional (CVM):** conteúdo educacional. Não é recomendação de investimento. Avalie com um profissional certificado. O plano é apresentado por **classe de ativo**; os tickers aparecem só como exemplos ilustrativos da classe. O app não executa ordens, não custodia recursos e não promete rentabilidade (Resoluções CVM 19 e 20; `PRD.md` §8). O aviso não substitui avaliação jurídica: o enquadramento regulatório ainda não foi avaliado por especialista (`PRD.md` §8.1), e nada aqui declara conformidade.
 
@@ -138,7 +138,7 @@ Todas estão documentadas em [`.env.example`](.env.example).
 - `DELETE /api/v1/me` apaga o usuário e todos os dados dele numa transação. Os tokens emitidos deixam de valer na hora.
 - Descrições de transação nunca saem do servidor. A IA opcional recebe só o plano anônimo, sem nome, e-mail, descrições ou IDs.
 - Arquivos importados são processados em memória e descartados.
-- Os logs (backend e Nginx) nunca registram e-mail, senha, token, nomes de contas, descrições, valores ou query strings. O teste `LogPrivacyIT` garante isso no backend.
+- Os logs (backend e Nginx) são configurados para não registrar e-mail, senha, token, nomes de contas, descrições, valores ou query strings. O teste `LogPrivacyIT` verifica isso nos fluxos que ele cobre (não é uma prova para todos os caminhos).
 - O Nginx guarda só o prefixo do IP, e os logs do Docker giram (até 30 MB por serviço).
 - **Em qualquer ambiente**, configure o PostgreSQL com `log_error_verbosity=terse` (o `docker-compose.yml` já faz isso). Sem essa opção, um erro de constraint grava no log do banco um `DETAIL` com os valores da linha (e-mail, valores). Num Postgres gerenciado, ajuste o parâmetro no painel do provedor.
 

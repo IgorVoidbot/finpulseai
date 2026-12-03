@@ -1,6 +1,6 @@
 # TASKS — FinPulse AI
 
-> **Próxima tarefa executável: S7-01** (reproduzir os defeitos de integridade e decidir o modelo do saldo). Pronta tecnicamente; **só começa com autorização do fundador** (`AGENTS.md`, protocolo).
+> **Próxima tarefa executável: S7-01** (investigação técnica com matriz de cenários + ADR-001, sem mudança em `src/main`). **Bloqueada por:** (1) nova revisão independente dos documentos da RESET-002 (portão A-DOC, PRD §13); (2) autorização do fundador.
 
 Checklist executável. Regras:
 - Marque `[x]` **somente** quando a tarefa atende à *Definição de Pronto* abaixo.
@@ -20,11 +20,14 @@ Checklist executável. Regras:
 
 ## Prioridade atual (reset de 2026-12-03)
 
-1. **Sprint 7, Financial Integrity (P0)** → portão G1 (PRD §13)
-2. **Sprint 8, Production Readiness** → G2
-3. **Sprint 9, Frictionless Experience** → G3
+0. **A-DOC**: nova revisão independente da RESET-002
+1. **Sprint 7, Financial Integrity (P0)** → A-INV (S7-01) → G1 (PRD §13)
+2. **Sprint 8, Production Readiness** → G2 (obrigatório para qualquer exposição externa)
+3. **Sprint 9, Frictionless Experience** → G3 (protótipo antes de implementar)
 4. **Sprint 10, Private Beta** e **Sprint 11, Strategic Evaluation** → G4
-5. Backlog P2/P3, só se uma sprint o puxar ou depois do G4
+5. Módulo de investimento: S7-08 fora do G1, mas no caminho crítico do beta; S7-06 e S7-09 fora do caminho crítico. Backlog P2/P3 também fora
+
+> Revisão do plano na RESET-002: a versão anterior das Sprints 7 a 11 está no commit `beebdd0`. Os IDs S7-01 a S7-11 foram mantidos (com o escopo revisado), e S7-12 e S7-13 são novos.
 
 ---
 
@@ -80,99 +83,136 @@ Checklist executável. Regras:
 
 ---
 
-## Sprint 7 — Financial Integrity (P0) · portão G1
+## Sprint 7 — Financial Integrity (P0) · A-INV e G1
 
-Objetivo: o Saldo Livre nunca sai otimista por defeito de dados e todo valor é rastreável. Requisitos RF-I1 a RF-I8 (PRD §12). Restrição: menor solução suficiente; partidas dobradas **não** (PRD §0.6 E-02).
+Objetivo: o Saldo Livre nunca sai otimista por defeito de dados, nunca é apresentado como acionável sem dados suficientes, e todo valor é rastreável. Requisitos RF-I1 a RF-I12 e contrato de confiança (PRD §12). Menor solução suficiente; partidas dobradas **não** autorizadas (E-02).
 
-- [ ] **S7-01** Reproduzir os defeitos de integridade e decidir o modelo do saldo (ADR-001).
-  - **Dep.:** nenhuma. **Risco:** R-01, R-02, R-04, R-07 (e R-03, R-05, R-06 como bônus).
-  - **Escopo:** (a) testes de caracterização em `backend/src/test` que reproduzem cada defeito: OFX do mesmo dia apagando delta manual posterior e o caminho (b) do R-02 (confirmação gravada como `Instant.now()` em vez do `DTASOF`); um lançamento antigo isolado deixando a média de essenciais subestimada (R-04); conta fixa e fatura vencidas no ciclo anterior sumindo de C/F (R-07). Para o R-01, que é uma ambiguidade de modelo, um teste que **documenta** o comportamento atual (verde, sem afirmar qual é o certo). O teste de regressão do R-01 fica para a S7-02, depois da D-01. Os testes que confirmam um defeito entram com `@Disabled("R-xx: reproduz defeito; habilitar na S7-0n")`, para a suíte continuar verde. (b) `docs/adr/ADR-001-modelo-do-saldo.md` comparando ao menos três alternativas: (1) instante de referência + origem do saldo + tabela de ajustes; (2) saldo derivado de eventos; (3) partidas dobradas. Escolher pelo critério "menor solução que satisfaz RF-I1 a RF-I8", com o esquema da migration V3 proposto (sem aplicar) e a resposta proposta para a D-01.
-  - **Fora do escopo:** qualquer mudança em `src/main`.
-  - **Arquivos prováveis:** `backend/src/test/java/com/finpulse/{transaction,ingestion,cashflow,engine/cashflow}/*`, `docs/adr/ADR-001-modelo-do-saldo.md`.
-  - **CA:** R-02 (a e b), R-04 e R-07 (contas fixas e faturas) têm testes que, habilitados, falham no código atual (saída anexada ao `PROGRESS.md`); R-01 tem teste de caracterização documentando a ambiguidade; a ADR lista as alternativas, os custos, a escolha e o que fica explicitamente de fora; `./mvnw verify` verde; nenhuma linha em `src/main` alterada (`git diff --stat`); revisão do `reviewer` sobre os testes e a ADR; D-01 apresentada ao fundador.
+**Caminho crítico do G1:** S7-01 → (S7-02 ∥ S7-12) → S7-13 → S7-03 → S7-04 → S7-05 → S7-07 → S7-10 → S7-11. **Fora do G1 (E-07):** S7-06, S7-08 e S7-09; a S7-08 está no caminho crítico do **beta**.
 
-- [ ] **S7-02** Referência temporal e origem do saldo + registro de ajustes (migration V3).
-  - **Dep.:** S7-01, D-01 decidida. **Risco:** R-01, R-08.
-  - **CA:** migration nova (nenhuma editada) com instante de referência e origem do saldo e uma tabela de ajustes imutável; toda escrita de saldo (informado, OFX, manual, aporte) grava origem, instante e ajuste na mesma transação; teste de propriedade "saldo confirmado + Σ ajustes posteriores = saldo persistido"; testes de R-01 habilitados e verdes; lock e ordem de lock da S6-03 preservados; isolamento por usuário; `UserDeletionIT` continua provando o CASCADE da nova tabela; revisão independente APROVADO.
+**Ordem das migrations:** cada tarefa com migration usa o próximo número livre **no momento do commit**, na ordem de execução: S7-02, depois S7-12 (se precisar de versão de linha), S7-13 (chaves de idempotência), S7-03 (identidade do OFX e vínculo), S7-05 (cobertura), S7-07 (ocorrências de obrigações) e S7-06. Nenhuma migration aplicada é editada.
 
-- [ ] **S7-03** OFX não sobrescreve estado mais novo.
-  - **Dep.:** S7-02. **Risco:** R-02.
-  - **CA:** OFX só substitui o saldo se o seu instante de referência (`DTASOF` com hora; sem hora, regra conservadora definida na ADR) for posterior ao último ajuste; caso contrário, importa as transações, mantém o saldo e devolve um motivo no resultado da importação; a confirmação aceita guarda o instante do `DTASOF`, não o da importação; testes de R-02 (a e b) habilitados e verdes; reimportar o mesmo arquivo continua idempotente.
+- [ ] **S7-01** Investigação técnica: matriz de cenários de integridade + ADR-001 (modelo temporal, proveniência e atualização de conta). **Portão próprio: A-INV.**
+  - **Dep.:** A-DOC aprovado e autorização do fundador. **Risco:** R-01 a R-04, R-07, R-33 a R-38.
+  - **Escopo:** nenhuma linha em `src/main`. Entregas: (a) `docs/integrity/MATRIX.md`; (b) testes em `backend/src/test` que executam a matriz; (c) `docs/adr/ADR-001-modelo-temporal-do-saldo.md` cumprindo o PRD §12.3, incluindo a análise da D-08 (atualização de conta: operações separadas × controle otimista de versão × os dois), **sem decidir a arquitetura antes da análise**.
+  - **Relógio nos testes (sem tocar `src/main`):** nos ITs, o relógio é controlado por um `Clock` de teste (`@TestBean`/`@MockitoBean` sobre o bean de `TimeConfig`), e `balance_updated_at` é posicionado via JDBC no próprio teste, porque `Account` grava `Instant.now()` direto e ignora o `Clock`. Esse desvio é registrado como achado e corrigido na S7-02.
+  - **Colunas obrigatórias da matriz:** ID · estado inicial · relógio fixo (instante e fuso) · sequência de eventos · entrada · resultado esperado (pela regra proposta, com justificativa) · resultado observado (no código atual) · evidência (teste + comando + SHA) · risco · tipo de teste.
+  - **Cenários mínimos:**
+    - M-01 OFX anterior a um ajuste;
+    - M-02 gasto ocorrido entre o `DTASOF` e a importação;
+    - M-03 OFX posterior válido, que contém tudo e deve sobrescrever (cobertura legítima da S6-03 em `ImportIT`);
+    - M-04 OFX posterior que ainda não contém um evento (data mais recente não prova inclusão);
+    - M-05 lançamento já refletido no saldo confirmado;
+    - M-06 lançamento ainda não refletido (cobertura legítima da S6-03 em `ManualBalanceIT`);
+    - M-07 renomear a conta (R-33): saldo e data de confirmação; duas abas com versão velha;
+    - M-08 OFX da conta B na conta A, `CURDEF` ≠ BRL, arquivo com vários extratos, sem `ACCTID` (R-34);
+    - M-09 reenvio do mesmo `POST /transactions` (entrada) e do mesmo `POST /contributions` (R-35);
+    - M-10 pagamento de fatura e estorno duplicados entre CSV e OFX do cartão; manual × importado (R-03);
+    - M-11 duas compras legítimas idênticas no mesmo dia (não podem sumir);
+    - M-12 lançamento antigo isolado, lacuna entre extratos e lançamentos manuais esparsos (R-04, R-38);
+    - M-13 conta fixa e fatura vencidas no ciclo anterior; obrigação mais antiga que a janela de 150 dias; quitação parcial; mudança de valor e de vencimento (R-07);
+    - M-14 R$ 100,00 em 30 dias projetados para 30 dias (R-37);
+    - M-15 essenciais desconhecidos com saldo positivo (R-36).
+  - **Tipos de teste, registrados separadamente no `PROGRESS.md`:**
+    1. **caracterização**: verde, documenta o comportamento atual sem julgar;
+    2. **vermelho deliberado**: afirma o comportamento correto e falha hoje; fica `@Disabled("R-xx: reproduz defeito; habilitar na S7-nn")` para a suíte de referência continuar verde e é executado à parte, com a saída anexada (o comando de execução dos desabilitados é validado na própria tarefa);
+    3. **ignorado por outro motivo**, com justificativa;
+    4. **suíte de referência** (`./mvnw verify` completo), com contagem e SHA.
+  - **Preservação:** os testes da S6-03 (`ManualBalanceIT`, `BalanceAdjustmentRuleTest`, `ImportIT`) continuam verdes e com as mesmas expectativas. Qualquer mudança de expectativa em teste existente é proibida nesta tarefa e, nas seguintes, exige justificativa explícita no `PROGRESS.md` e na revisão.
+  - **CA (A-INV):** todos os cenários M-01 a M-15 na matriz com as colunas completas; cada P0 (R-01, R-02, R-03, R-04, R-07, R-33, R-34, R-35, R-36) reproduzido por pelo menos um teste vermelho deliberado (ou caracterizado como ambiguidade, com justificativa, no caso do R-01); a ADR compara as alternativas do §12.3 e propõe uma escolha **para aprovação**; `git diff --stat` sem `src/main`; suíte de referência verde; revisão independente. **O A-INV não fecha nenhum risco**: os defeitos continuam abertos.
 
-- [ ] **S7-04** Conciliação entre fontes (manual × CSV × OFX).
-  - **Dep.:** S7-02. **Risco:** R-03.
-  - **CA:** regra determinística de casamento (mesma conta, valor exato, data dentro de uma janela definida, uma correspondência no máximo) documentada; um casamento marca a transação como conciliada e não duplica o histórico nem o saldo; casamento ambíguo **não** é automático e vira motivo de `LIMITED` (S7-10); testes cobrem duas compras legítimas idênticas no mesmo dia (não podem sumir).
+- [ ] **S7-02** Modelo temporal do saldo + registro de ajustes (migration nova).
+  - **Dep.:** A-INV, ADR-001 aprovada, D-01. **Risco:** R-01, R-08.
+  - **CA:** RF-I1, RF-I2 e RF-I8 atendidos; `Account` passa a usar o `Clock` injetável em vez de `Instant.now()`; saldo legado migrado como `LEGACY_UNKNOWN`, sem confiança inventada; M-05 e M-06 verdes; lock e ordem de lock da S6-03 preservados; `UserDeletionIT` cobre a nova tabela; devolver `balanceAdjusted` no `POST /transactions` (item do backlog).
 
-- [ ] **S7-05** Cobertura real do histórico.
-  - **Dep.:** S7-01. **Risco:** R-04.
-  - **CA:** a base da média de essenciais vem da cobertura por conta (período coberto por importação ou lançamento), não da transação mais antiga; conta sem cobertura nos últimos 30 dias não conta como "histórico completo"; o motor continua puro e com as bordas do PRD §6.2.4; teste de R-04 habilitado e verde; aviso ao usuário explica a base usada.
+- [ ] **S7-12** *(novo)* Atualização de conta sem sobrescrever o saldo.
+  - **Dep.:** A-INV, decisão da D-08 na ADR-001; pode andar junto com a S7-02. **Risco:** R-33.
+  - **CA:** alterar nome ou ciclo do cartão não modifica o saldo nem a data de confirmação; confirmar saldo é uma operação explícita; atualização sobre versão velha não sobrescreve eventos posteriores (409 ou equivalente); duas abas concorrentes não perdem valor; o onboarding (S6-02) e a tela de Configurações foram ajustados ao novo contrato; M-07 verde; o teste de caracterização do comportamento anterior continua registrado.
 
-- [ ] **S7-06** Concorrência: reserva única e exclusão sem deadlock.
-  - **Dep.:** S7-02 (a migration desta tarefa é a seguinte, V4; nunca editar a V3). **Risco:** R-05, R-06.
-  - **CA:** o usuário continua podendo ter várias contas RESERVE (`AccountService.create` permite e o `PlanService` soma todas); o aporte deixa de criar reservas duplicadas por uma marca de "reserva padrão" com índice único parcial **ou** por trava na linha do usuário (decidir na tarefa); se for migration, ela trata duplicatas já existentes antes de criar o índice (senão o Flyway falha e a aplicação não sobe); o aporte trata o conflito sem erro ao usuário; `DELETE /me` trava as contas na mesma ordem do aporte antes do delete; testes paralelos reproduzem o problema sem a correção e passam com ela.
+- [ ] **S7-13** *(novo)* Idempotência de operação.
+  - **Dep.:** S7-02. **Risco:** R-35.
+  - **CA:** RF-I11 atendido para lançamento manual, aporte e importação; a mesma chave com o mesmo corpo devolve o resultado original sem repetir o efeito; a mesma chave com corpo diferente → 422; reenvio após timeout simulado; o teste verifica saldo, carteira, reserva, histórico e faturas; M-09 verde.
 
-- [ ] **S7-07** Compromissos vencidos e acumulados.
-  - **Dep.:** S7-01 (confirmação do R-07). **Risco:** R-07.
-  - **CA:** conta fixa vencida e não paga de ciclos anteriores continua em C (com aviso e um limite de ciclos para trás definido na tarefa) até ser conciliada ou dispensada pelo usuário; o mesmo vale para faturas; regra registrada no PRD §11; testes de virada de ciclo, de mês e de ano.
+- [ ] **S7-03** OFX: identidade, moeda, proveniência e instante de referência.
+  - **Dep.:** S7-02, D-09. **Risco:** R-02, R-34.
+  - **CA:** RF-I3 e RF-I10 atendidos. Extrato da conta A não altera a conta B. Moeda ≠ BRL não gera nenhuma atualização financeira. Arquivo com vários extratos é tratado explicitamente (recusado ou separado por conta, nunca mesclado). Sem `ACCTID`, ou com vínculo desconhecido, exige a resolução segura da D-09 antes de qualquer escrita. As transações respeitam a mesma identidade. O saldo nunca é atualizado só porque a data é recente. M-01 a M-04 e M-08 verdes; reimportação idempotente.
 
-- [ ] **S7-08** Concentração no primeiro aporte e exibição de tickers.
-  - **Dep.:** D-02 e D-03 decididas. **Risco:** R-09, R-24.
-  - **CA:** *feature flag* que mostra o plano só por classe (sem ticker) e fica desligada no beta, se a D-02 for aprovada; teto por ativo no aporte, se a D-03 for aprovada, mantendo a conservação exata do alocador (teste de propriedade dos 3.000 cenários verde); snapshots de explicação atualizados.
+- [ ] **S7-04** Deduplicação semântica entre fontes (manual × CSV × OFX).
+  - **Dep.:** S7-02, S7-03, S7-13. **Risco:** R-03.
+  - **CA:** RF-I4 atendido; regra determinística documentada (mesma conta, valor exato, janela de datas, no máximo uma correspondência); casamento ambíguo **não** é automático e vira o motivo L3; compras legítimas idênticas preservadas (M-11); pagamentos e estornos de cartão duplicados não reduzem a fatura duas vezes (M-10); efeitos conferidos em saldo, histórico e faturas.
 
+- [ ] **S7-05** Cobertura comprovada do histórico e precisão da projeção.
+  - **Dep.:** S7-03, D-07. **Risco:** R-04, R-37, R-38.
+  - **CA:** RF-I5 e RF-I12 atendidos; cobertura registrada por conta, fonte e intervalo (ex.: período declarado por cada extrato importado, entre `DTSTART` e `DTEND` no OFX ou declarado pelo usuário no CSV), com lacunas explícitas; lançamentos manuais esparsos **não** comprovam cobertura; cobertura insuficiente → motivo de confiança (I3/L2); M-12 e M-14 verdes (R$ 100,00 → R$ 100,00); exibição auditável conforme a D-07; a decisão de 2026-12-02 sobre arredondamento é revista no PRD §11; o motor continua puro e com as bordas do §6.2.4.
+
+- [ ] **S7-07** Obrigações vencidas, acumuladas e alteradas.
+  - **Dep.:** S7-02. **Risco:** R-07.
+  - **CA:** RF-I6 atendido. Hoje contas fixas são modelos sem ocorrência persistida e somem por gerar ocorrências só a partir de `cycleStart`; faturas somem por `cycleStart` e por `ABSORBER_LOOKBACK_DAYS = 40`, além da janela de 150 dias das transações. A tarefa cria **ocorrências persistidas** de obrigação (migration própria, na ordem acima) com estado (aberta, paga, parcial, dispensada), para que obrigações em aberto não dependam de nenhuma janela; regras explícitas para quitação parcial, dispensa ou cancelamento pelo usuário, mudança de valor e de vencimento (vale a versão vigente na data do vencimento); incerteza → motivo L4; M-13 verde, com viradas de ciclo, mês e ano.
+
+- [ ] **S7-10** Financial Confidence Engine e contrato de exibição.
+  - **Dep.:** S7-02, S7-03, S7-04, S7-05, S7-07, S7-12, S7-13. Propõe os valores da D-04 e só fecha depois da decisão. **Risco:** R-36.
+  - **CA:** critérios I1–I6 e L1–L6 do PRD §12.2 implementados sem percentual; `status`/`safeToInvest=null` para o indeterminado (nunca zero); contrato por canal do §12.2 em `safe-balance`, `plan/today`, `plan/simulation`, dashboard, simulador, explicações por template e LLM e "Já investi"; testes de API **e** de frontend obrigatórios do §12.2 (a) a (e); M-15 verde.
+
+- [ ] **S7-11** Portão G1.
+  - **Dep.:** S7-02, S7-03, S7-04, S7-05, S7-07, S7-10, S7-12, S7-13.
+  - **CA:** checklist do G1 (PRD §13.1) item a item, com evidências no formato do `AGENTS.md`; toda a matriz M-01 a M-15 verde com os vermelhos deliberados habilitados; `RISKS.md` com R-01, R-02, R-03, R-04, R-07, R-08 e R-33 a R-38 fechados por commit; revisão por agente diferente do implementador (outro CLI ou modelo quando disponível; senão, declarar); decisão do fundador.
+
+### Módulo de investimento (fora do G1; a S7-08 é pré-requisito do beta)
+
+- [ ] **S7-08** Flag `investment-guidance` no backend.
+  - **Dep.:** D-02. **Risco:** R-24, R-09. **Necessária antes de qualquer exposição externa** (dependência do S10-04), não do G1.
+  - **CA:** comportamento do PRD §12.4 em backend, API, frontend, explicações e `POST /contributions`; teste de integração prova que, com a flag desligada, nenhuma resposta contém ticker do catálogo; esconder só na interface **não** atende. O teto por ativo (D-03) fica adiado.
+- [ ] **S7-06** Concorrência do aporte: reserva única e exclusão sem deadlock.
+  - **Dep.:** S7-02 (migration própria, a seguinte; nunca editar uma já aplicada). **Risco:** R-05, R-06. **Prioridade P2.**
+  - **CA:** o usuário continua podendo ter várias RESERVE; o aporte não cria duplicata (marca de "reserva padrão" com índice único parcial **ou** trava no usuário); a migration trata duplicatas existentes antes do índice; `DELETE /me` trava as contas na mesma ordem do aporte; testes paralelos.
 - [ ] **S7-09** Guardrail: limites semânticos (só se o LLM for religado).
   - **Dep.:** decisão do fundador de religar o LLM. **Risco:** R-10.
-  - **CA:** enquanto o LLM estiver desligado (E-03), a tarefa fica registrada e **não** é executada. Se for executada: lista de nomes do catálogo/empresas, números por extenso e conjunto de casos adversariais versionados, com taxa de rejeição medida.
-
-- [ ] **S7-10** Financial Confidence Engine.
-  - **Dep.:** S7-02, S7-03, S7-04, S7-05, S7-07. A tarefa propõe os limiares e só fecha depois da D-04. **Risco:** contribui para todos os R-01 a R-08.
-  - **CA:** motor Java puro com estados HIGH / LIMITED / INSUFFICIENT e lista de motivos (código + texto), sem percentual; fatores e limiares do PRD §12.2 documentados como heurísticas; `INSUFFICIENT` faz a API omitir o plano de aporte (falha segura) e o frontend explica o que falta; testes de cada fator, de combinação e de fronteira; snapshot anônimo, sem PII.
-
-- [ ] **S7-11** Portão G1: revisão independente e decisão.
-  - **Dep.:** S7-02 a S7-08 e S7-10 (S7-09 só se executada).
-  - **CA:** checklist do G1 (PRD §13) item a item com evidência; revisão por agente diferente do implementador (outro CLI/modelo quando disponível; senão, declarar a limitação); `RISKS.md` sem P0 aberto; decisão GO/NO-GO do fundador registrada.
+  - **CA:** enquanto o LLM estiver desligado (E-03), a tarefa fica registrada e não é executada.
 
 ## Sprint 8 — Production Readiness · portão G2
 
-Objetivo: infraestrutura segura para beta privado. Preserva Docker Compose, Spring Boot, React, PostgreSQL e Nginx. **Sem deploy público sem autorização explícita.**
+Objetivo: segurança, privacidade e operação para **qualquer** exposição externa, inclusive com dados fictícios (E-08). Preserva Docker Compose, Spring Boot, React, PostgreSQL e Nginx. **Sem deploy público sem autorização explícita.** Requisitos: PRD §12.5.
 
-- [ ] **S8-01** CI no GitHub Actions: `./mvnw verify` (Testcontainers) e `npm test && npm run lint && npm run build` em todo push e PR. **Dep.:** G1. **Risco:** R-12. **CA:** workflow versionado; falha bloqueia o merge; tempo do pipeline registrado; nenhum segredo no workflow. Publicar o workflow exige push, que depende de autorização.
-- [ ] **S8-02** Varredura de dependências vulneráveis (Maven e npm) no CI, com política de exceção documentada. **Dep.:** S8-01. **CA:** relatório no CI; vulnerabilidade crítica falha o build ou tem exceção justificada.
-- [ ] **S8-03** Prazos e fallback nas integrações externas: prazo total para cotações (ex.: 10 s → snapshot `stale=true`), BCB e LLM; `proxy_read_timeout` de volta a 30 s. **Risco:** R-11, R-23. **CA:** teste com provedor lento e fora do ar; `/plan/today` responde dentro do prazo nos dois casos.
-- [ ] **S8-04** Proteção contra abuso: limite de tentativas em login/cadastro e limite geral por cliente, com lista de proxies confiáveis para `X-Forwarded-For`. **Risco:** R-14, R-17. **CA:** teste de integração do limite; cabeçalho forjado não burla o limite; sem dependência nova sem justificativa no PRD §11.
-- [ ] **S8-05** HTTPS obrigatório (HSTS, redirecionamento) e Content-Security-Policy no Nginx. **Risco:** R-16. **CA:** CSP testada no navegador sem violação (Recharts incluso); headers conferidos por teste automatizado ou script.
-- [ ] **S8-06** Reautenticação com senha em operações sensíveis (`DELETE /me`, troca de senha quando existir). Fecha o item `[~]` do backlog. **Risco:** R-15. **CA:** sem a senha correta → 401/403 sem apagar nada; teste de integração; frontend pede a senha.
-- [ ] **S8-07** Backup automatizado do Postgres + **teste de restauração** documentado e executado. **Risco:** R-13. **CA:** backup cifrado fora do host; restauração em ambiente limpo comprovada com contagem de linhas; RPO e RTO medidos.
-- [ ] **S8-08** Monitoramento de disponibilidade e métricas técnicas sem PII (latência, erros, status das integrações); JWT com banco fora → 503 controlado. **Risco:** R-19, R-20. **CA:** nenhuma métrica com valor, descrição, e-mail ou ID de usuário (teste no estilo do `LogPrivacyIT`); alerta de indisponibilidade testado.
-- [ ] **S8-09** Teste de carga e medição de p95 do plano em três regimes: cache quente, cache frio e provedor externo fora. Ajuste do heap. **Dep.:** S8-03. **Risco:** R-11, R-18. **CA:** cenário, ferramenta, máquina e resultados registrados; meta-hipótese p95 < 3 s confirmada ou refutada (as duas são resultados válidos).
-- [ ] **S8-10** Runbook de deploy e rollback + escolha do ambiente do beta (D-06) com custo estimado. **CA:** passo a passo testado num ambiente descartável; custo mensal estimado contra a meta de ~R$ 100; deploy real só com autorização.
-- [ ] **S8-11** Portão G2: checklist do PRD §13 com evidências e decisão do fundador.
+- [ ] **S8-01** CI no GitHub Actions: `./mvnw verify` (Testcontainers) e `npm test && npm run lint && npm run build` em todo push e PR. **Dep.:** G1. **Risco:** R-12. **CA:** workflow versionado; falha bloqueia o merge; nenhum segredo no workflow. Publicar exige push autorizado.
+- [ ] **S8-02** Varredura de dependências vulneráveis (Maven e npm) no CI, com política de exceção. **Dep.:** S8-01. **CA:** relatório no CI; crítica falha o build ou tem exceção justificada.
+- [ ] **S8-03** Prazos e fallback nas integrações externas (cotações, BCB, LLM); `proxy_read_timeout` volta a 30 s. **Risco:** R-11, R-23. **CA:** testes com provedor lento e fora do ar; `/plan/today` dentro do prazo nos dois casos.
+- [ ] **S8-04** Proteção contra abuso: limite de tentativas em login e cadastro e limite geral por cliente, com lista de proxies confiáveis. **Risco:** R-14, R-17. **CA:** teste de integração; `X-Forwarded-For` forjado não burla o limite.
+- [ ] **S8-05** HTTPS obrigatório (HSTS, redirecionamento), CSP e **bloqueio de HTTP direto**. **Risco:** R-16. **CA:** CSP sem violação no navegador; varredura externa confirma que só o 443 do proxy responde (o Docker publica portas por fora do ufw).
+- [ ] **S8-06** Reautenticação com senha para operações sensíveis (`DELETE /me`). **Risco:** R-15. **CA:** senha errada → nada apagado; teste de integração; frontend pede a senha.
+- [ ] **S8-07** Backup cifrado e restauração segura. **Dep.:** S8-12. **Risco:** R-13. **CA:** backup cifrado fora do host com acesso restrito; restauração em ambiente limpo validada por somas de controle por conta, teste de fumaça da aplicação e prova de que **usuários excluídos depois do backup não voltam** (registro de exclusões, só com IDs pseudônimos, reaplicado depois da restauração, e testado); RPO e RTO medidos.
+- [ ] **S8-08** Monitoramento de disponibilidade e métricas técnicas sem PII; JWT com o banco fora → 503 controlado. **Risco:** R-19, R-20. **CA:** teste no estilo do `LogPrivacyIT` para métricas; alerta testado.
+- [ ] **S8-09** Teste de carga e p95 do plano em três regimes: cache quente, cache frio e provedor fora. **Dep.:** S8-03. **Risco:** R-11, R-18. **CA:** cenário, ferramenta, máquina, SHA e resultados registrados; a hipótese de p95 < 3 s é confirmada ou refutada (as duas são resultados válidos).
+- [ ] **S8-10** Runbook de deploy e rollback + ambiente do beta (D-06) com custo estimado. **CA:** testado num ambiente descartável; deploy real só com autorização.
+- [ ] **S8-12** *(novo)* Inventário de dados pessoais, minimização, política de retenção, política de privacidade e termos do beta, base legal e canal do titular; exclusão estendida a backups, logs e métricas. **Risco:** R-25. **CA:** inventário por campo (dado, finalidade, onde fica, retenção, como se apaga); nenhum dado coletado sem finalidade; aprovado pelo fundador; sem declarar conformidade jurídica.
+- [ ] **S8-13** *(novo)* Plano de resposta a incidentes: responsável (D-10), classificação, contenção, critério e prazo de comunicação, registro pós-incidente e regra de pausa do beta (PRD §12.6). **CA:** simulação de mesa de um incidente executada e registrada.
+- [ ] **S8-11** Portão G2: checklist do PRD §13.1 e §12.5 com evidências e decisão do fundador. **Dep.:** S8-01 a S8-10, S8-12 e S8-13.
 
 ## Sprint 9 — Frictionless Experience · portão G3
 
-Objetivo: entender o benefício principal em até 60 s (hipótese).
+Objetivo: verificar, com o menor esforço, se as pessoas entendem o valor do diagnóstico, **antes** de implementar (E-06).
 
-- [ ] **S9-01** Especificação do **FinPulse Quick Scan**: perguntas (saldo disponível, compromissos até o próximo salário, essenciais previstos, data do salário), margem, resultado, premissas e limitações, texto de "estimativa × cálculo completo". **Dep.:** G1. **Risco:** R-27. **CA:** fluxo e textos aprovados pelo fundador; reutiliza o `SafeToInvestEngine` (PRD §0.6 E-06); nenhum plano de ativos no Quick Scan.
-- [ ] **S9-02** Endpoint anônimo e sem estado do Quick Scan. **Dep.:** S9-01, S8-04. **Risco:** R-28. **CA:** nada persistido; logs sem valores; limite por cliente; testes de borda do motor reaproveitados; isolamento não se aplica (sem dados armazenados), o que fica documentado.
-- [ ] **S9-03** Tela do Quick Scan + convite opcional para a experiência completa. **Dep.:** S9-02. **CA:** funciona sem cadastro; resultado marcado como estimativa; acessível (teclado, contraste AA); testes de frontend.
-- [ ] **S9-04** Modo demonstração com dados 100% fictícios (substitui o item "Modo Demo / Guest" do backlog). **CA:** nenhum dado real; dados gerados de forma determinística; sem escrita fora do usuário demo; reset automático.
-- [ ] **S9-05** Medição do tempo até o primeiro diagnóstico em sessões observadas (sem coletar PII). **CA:** método registrado; resultado por sessão; mediana e pior caso.
-- [ ] **S9-06** Portão G3.
+- [ ] **S9-01** Protótipo de validação do Quick Scan: roteiro ou protótipo navegável com **dados fictícios** (sem backend), mostrando premissas, limitações, horizonte (até o próximo salário) e a diferença entre estimativa e cálculo completo. **Dep.:** A-DOC (independe do A-INV, do G1 e do G2, porque não toca o produto). Só em sessões presenciais ou locais, sem exposição pública (PRD §13.2). **Risco:** R-27.
+  - **CA:** roteiro aprovado pelo fundador; nenhum dado pessoal coletado além do consentimento da sessão.
+- [ ] **S9-02** Sessões de validação (5 a 8 pessoas). **Dep.:** S9-01. **CA:** para cada sessão, tempo até entender o resultado, explicação nas palavras da pessoa e confusões observadas; conclusões limitadas a usabilidade e compreensão (PRD §12.6).
+- [ ] **S9-03** Decisão: implementar, ajustar ou abandonar o Quick Scan, com base na S9-02. **CA:** decisão do fundador registrada no PRD §11.
+- [ ] **S9-04** *(condicionada à S9-03)* Especificação e implementação: endpoint anônimo sem estado (depende de S8-04 e G2 para exposição) e tela. Compartilha só a matemática realmente comum com o motor (E-06); nada persistido; logs sem valores. **Risco:** R-28.
+- [ ] **S9-05** Modo demonstração com dados 100% fictícios, gerados de forma determinística e com reset automático. Absorve o item "Modo Demo / Guest" do backlog. **Dep.:** G1 (mostra o contrato de confiança real); compartilhar o link (exposição externa) exige G2 (E-08).
+- [ ] **S9-06** Portão G3: evidências separando o que foi visto em protótipo do que foi visto em funcionalidade implementada.
 
 ## Sprint 10 — Private Beta · portão G4 (parte 1)
 
-Objetivo: validar a utilidade real. Começa com dados fictícios (E-04). Todas as metas são hipóteses.
+Objetivo: validar a utilidade real, dentro das conclusões admissíveis do PRD §12.6. Todas as metas são hipóteses.
 
-- [ ] **S10-01** Protocolo do beta: recrutamento (~20 pessoas), consentimento, política de privacidade e termos do beta, base legal (LGPD), canal do titular, critérios de exclusão de participante. **Risco:** R-25. **CA:** documentos aprovados pelo fundador; nenhum dado real antes da S10-05.
-- [ ] **S10-02** Instrumentação mínima: conclusão do onboarding, retorno em D7, tempo até o primeiro diagnóstico e incidentes financeiros. **Dep.:** D-05. **Risco:** R-29. **CA:** cada indicador com definição operacional e fórmula; só contadores agregados e ID pseudônimo; teste provando que nenhum valor financeiro sai nos eventos.
-- [ ] **S10-03** Roteiro de entrevistas (≥ 10): o problema existe? o produto resolve? a pessoa entende o resultado? voltaria? pagaria? o que gerou valor? **CA:** roteiro com perguntas abertas e não indutoras; registro anonimizado.
-- [ ] **S10-04** Rodada 1 com dados fictícios (modo demonstração e Quick Scan). **Dep.:** G3, S10-01, S10-02, S10-03 e, com participantes externos, ambiente publicado (S8-10) com autorização de deploy (E-05).
-- [ ] **S10-05** Portão para dados reais: G1 e G2 aprovados, S10-01 aprovado e autorização explícita do fundador. Rodada 2 com dados reais, se autorizada.
-- [ ] **S10-06** Relatório do beta: indicadores medidos contra as hipóteses, achados qualitativos e incidentes.
+- [ ] **S10-01** Protocolo do beta: recrutamento (~20 pessoas), consentimento específico do experimento, critérios de exclusão de participante e a regra de pausa por incidente crítico. Usa os documentos da S8-12. **Dep.:** S8-12.
+- [ ] **S10-02** Instrumentação mínima conforme o §12.6 (definição, denominador e janela de cada medida). **Dep.:** D-05. **Risco:** R-29. **CA:** só contadores agregados e ID pseudônimo; teste provando que nenhum valor financeiro sai nos eventos.
+- [ ] **S10-03** Roteiro de entrevistas (≥ 10), cobrindo separadamente: usabilidade, compreensão, utilidade recorrente, retenção, intenção declarada de pagamento. **CA:** perguntas abertas e não indutoras; registro anonimizado.
+- [ ] **S10-04** Rodada 1 (dados fictícios). **Dep.:** G1, G2, G3, S7-08 com a flag desligada, S10-01 a S10-03, ambiente publicado (S8-10) com autorização de deploy (E-05). **Conclusões admissíveis:** usabilidade e compreensão, nada além.
+- [ ] **S10-05** Rodada 2 (dados reais), só com autorização explícita do fundador depois da rodada 1. **Conclusões admissíveis:** indícios de utilidade recorrente e retenção D7.
+- [ ] **S10-06** Relatório: cada indicador contra a hipótese, com denominador, janela e a conclusão admissível; incidentes e pausas.
 
 ## Sprint 11 — Strategic Evaluation · portão G4 (parte 2)
 
-- [ ] **S11-01** Consolidar as evidências e propor GO / ITERATE / PIVOT / NO-GO com justificativa; o fundador decide; registrar no PRD §11. Nenhuma funcionalidade nova é autorizada automaticamente.
-- [ ] **S11-02** Revisar o escopo congelado (PRD §0.4) e o `RISKS.md` à luz da decisão.
+- [ ] **S11-01** Consolidar as evidências e propor GO / ITERATE / PIVOT / NO-GO **para a rodada realizada**; o fundador decide; registro no PRD §11. Nenhuma funcionalidade nova é autorizada automaticamente.
+- [ ] **S11-02** Revisar o escopo congelado (PRD §0.4), o módulo de investimento (parecer jurídico?) e o `RISKS.md` à luz da decisão.
 
 ---
 
@@ -186,7 +226,7 @@ Itens descobertos antes do reset (texto original preservado). A marca à frente 
 - [ ] `P3` Endpoint de leitura da carteira (`GET /portfolio`) com posições a valor de mercado (hoje só via plano).
 - [ ] `P3` Marcação a mercado da renda fixa (hoje vale o custo).
 - [ ] `→ S7-03` OFX gerado no mesmo dia, mas antes do Pix de um aporte confirmado, substitui o saldo pelo valor pré-aporte (o importador **substitui** o saldo pelo LEDGERBAL, nunca soma transações, então não há dupla dedução). Estratégia proposta: guardar `balance_source`/`balance_as_of` com hora e só aceitar LEDGERBAL com `DTASOF` (data e hora) posterior ao último ajuste manual ou de aporte. *(Auditoria de 2026-12-03: o problema também apaga lançamentos manuais, não só aportes. Ver R-02.)*
-- [ ] `→ S7-08` Primeiro aporte em renda variável com valor alto pode ir inteiro para um único ativo (o teto setorial é regra de convergência, e com < 4 setores não limita). Avaliar um teto por ativo no aporte (ex.: máx. 50% do bucket de RV) — exige decisão de produto.
+- [ ] `→ módulo de investimento (D-03 adiada)` Primeiro aporte em renda variável com valor alto pode ir inteiro para um único ativo (o teto setorial é regra de convergência, e com < 4 setores não limita). Avaliar um teto por ativo no aporte (ex.: máx. 50% do bucket de RV) — exige decisão de produto.
 - [ ] `P3` Expectativa de IPCA via Focus/BCB em vez do valor fixo configurável (4%).
 - [ ] `P3 · congelado até G4` Modo Simulação (carteira virtual sem dinheiro real): flag `simulated` em posições e aportes para iniciantes testarem o plano sugerido acompanhando cotações reais da B3/BCB antes de abrir conta em corretora.
 - [ ] `P3 · congelado até G4` Simulador de queda e diversificação em reais: botão "E se o mercado cair?" (exibindo a oscilação em R$, não só em %) e comparativo visual entre concentrar em 1 ação isolada vs. seguir a cesta diversificada.
@@ -203,7 +243,7 @@ Itens descobertos antes do reset (texto original preservado). A marca à frente 
 - [ ] `→ S8-05` Content-Security-Policy no Nginx (`default-src 'self'; style-src 'self' 'unsafe-inline'` por causa do Recharts...). Exige teste no navegador.
 - [ ] `→ S8-04` Confiança nos `X-Forwarded-*`: o Nginx anexa o `X-Forwarded-For` e preserva o `X-Forwarded-Proto` recebido (para funcionar atrás de um proxy TLS). Hoje nada usa o IP ou o esquema do cliente; qualquer regra futura por IP (rate limit) exige rever isso.
 - [ ] `→ S8-09` Heap do backend em 70% de 1 GB: sob carga, metaspace + threads podem estourar o limite do cgroup (OOM kill em vez de `OutOfMemoryError`). Medir; se preciso, baixar para 60–65% ou limitar `server.tomcat.threads.max`.
-- [ ] `→ S9-01..S9-04` Modo Demo / Guest em 1 clique: perfil temporário pré-populado ou diagnóstico rápido de 4 perguntas sem cadastro/CSV para enviar o link no WhatsApp e validar com amigos.
+- [ ] `→ S9-01..S9-05` Modo Demo / Guest em 1 clique: perfil temporário pré-populado ou diagnóstico rápido de 4 perguntas sem cadastro/CSV para enviar o link no WhatsApp e validar com amigos.
 - [ ] `→ S7-02 (D-01)` **Lançamento no mesmo dia da confirmação do saldo (decisão de produto).** Hoje ajusta (regra inclusiva). Se a pessoa informou o saldo às 18h já contando o almoço das 12h e depois lança o almoço com a data de hoje, ele é descontado duas vezes. O mesmo vale para um OFX do dia seguido do lançamento manual da mesma compra. `occurredOn` não tem hora. Opções: perguntar no formulário quando a data for o dia da confirmação (flag `adjustBalance` no POST) ou guardar a hora do lançamento.
 - [ ] `→ S7-04` Casar lançamento manual com o mesmo gasto importado depois por CSV/OFX (mesma conta, data e valor). Hoje ficam duas transações: o saldo não é afetado, mas o histórico por categoria conta em dobro e deixa a projeção de essenciais pessimista.
 - [ ] `→ S7-02` Devolver `balanceAdjusted` na resposta do `POST /transactions`. Hoje a mensagem "Saldo da conta atualizado" é deduzida no frontend a partir da lista de contas em cache e pode errar se um OFX importado em outra aba mudou a data de confirmação.
@@ -211,4 +251,7 @@ Itens descobertos antes do reset (texto original preservado). A marca à frente 
 - [ ] `→ S7-06` `DELETE /me` concorrente com um aporte do mesmo usuário pode dar deadlock: o cascade apaga as contas na ordem física da tabela, e o aporte trava por id. O Postgres aborta uma das transações, então não corrompe nada, mas devolve um 500 esporádico. Opção: travar as contas por id antes do delete.
 - [ ] `→ S7-05` *(novo, auditoria de 2026-12-03)* A cobertura do histórico usa a transação mais antiga do usuário em qualquer conta (`findEarliestOccurredOn`); um lançamento antigo isolado subestima os essenciais. Ver R-04.
 - [ ] `→ S7-07` *(novo, auditoria de 2026-12-03)* Conta fixa vencida num ciclo anterior e não paga sai de C na virada do ciclo (`BillReconciler` filtra por `[cycleStart, nextPayday]`). Ver R-07.
+- [ ] `→ S7-12` *(novo, RESET-002)* Editar a conta reenvia o saldo e o sobrescreve (R-33). Ainda não corrigido.
+- [ ] `→ S7-03` *(novo, RESET-002)* OFX sem identidade nem moeda; arquivos com vários extratos são mesclados (R-34). Ainda não corrigido.
+- [ ] `→ S7-13` *(novo, RESET-002)* Sem idempotência em lançamento manual e aporte (R-35). Ainda não corrigido.
 - [ ] `P3` *(novo, auditoria de 2026-12-03)* PRD §5.1 cita um "guia de compra passo a passo" que não foi implementado. Implementar só se o beta mostrar necessidade.

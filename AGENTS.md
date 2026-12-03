@@ -37,6 +37,26 @@ Não simule uma revisão que não aconteceu. Registre no `PROGRESS.md` quem revi
 
 Uma tarefa por vez. Não avance para a próxima sem o GO da atual. Iniciar uma sprint ou um portão exige autorização do fundador, mesmo com GO técnico.
 
+## Formato obrigatório de evidência
+
+Toda evidência técnica registrada (no `PROGRESS.md`, em relatório de tarefa ou de portão) identifica:
+
+| Campo | Exemplo |
+| :--- | :--- |
+| SHA do commit avaliado (e se a árvore tinha mudanças não commitadas) | `beebdd0`, árvore limpa |
+| Comando exato | `cd backend && ./mvnw verify` |
+| Resultado | 362 unidade + 66 integração, 0 falha, 0 erro, 0 ignorado |
+| Data e hora | 2026-12-03 11:59 (America/Sao_Paulo) |
+| Ambiente relevante | JDK 25.0.5.1, Node 22.22.1, Docker 29.9.2, Linux |
+| Localização do relatório | `backend/target/surefire-reports`, `backend/target/failsafe-reports` (não versionados) |
+| Limitações | ex.: "sem teste manual"; "Testcontainers local, não CI" |
+
+Números de sessões anteriores são **relatos históricos**: cite-os como "reportado em <data/commit>", nunca como executados na sessão atual.
+
+## Tipos de aprovação
+
+Aprovação documental (**A-DOC**), aprovação da investigação S7-01 (**A-INV**) e os portões **G1 a G4** são coisas diferentes (PRD §13.1). Uma não substitui a outra. Um defeito só é **resolvido tecnicamente** com commit, teste de regressão que falha sem a correção e revisão. Incluí-lo no planejamento é **resolvido documentalmente** e não muda o status dele no `RISKS.md` (PRD §0.6, E-10).
+
 ## Critérios de GO e NO-GO (por tarefa)
 
 **GO** somente se todos forem verdadeiros:
@@ -46,8 +66,11 @@ Uma tarefa por vez. Não avance para a próxima sem o GO da atual. Iniciar uma s
 - Nenhuma violação das invariantes (abaixo) nem dos princípios do PRD §0.5.
 - Revisão independente APROVADO ou APROVADO COM RESSALVAS, com as ressalvas tratadas ou registradas no backlog.
 - Nenhuma mudança fora do escopo da tarefa.
+- Nenhuma expectativa de teste existente alterada sem justificativa explícita registrada e revisada (alterar o teste para ele passar é NO-GO).
 
-**NO-GO** se qualquer um for verdadeiro: teste vermelho ou não executado; resultado financeiro sem rastreabilidade; risco P0 novo sem tratamento; resultado declarado sem evidência; ação externa (push, deploy, dado real) sem autorização.
+**NO-GO** se qualquer um for verdadeiro: teste vermelho ou não executado; resultado financeiro sem rastreabilidade; risco P0 novo sem tratamento; resultado declarado sem evidência; ação externa (push, deploy, dado real) sem autorização; evidência sem os campos obrigatórios.
+
+Exceção da investigação: na S7-01, testes vermelhos **deliberados** (marcados `@Disabled` com o ID do risco e executados à parte) são o produto esperado, não um NO-GO.
 
 Um GO de portão (G1 a G4, PRD §13) também exige o checklist do portão completo e a aprovação do fundador.
 
@@ -81,11 +104,12 @@ A pasta `agents/` define papéis com instruções detalhadas. No Claude Code ele
 - **Motores** são Java puro (sem Spring, JPA ou I/O) e exigem testes de borda.
 - **Isolamento:** toda consulta financeira filtra pelo usuário autenticado.
 - **IA** não calcula, não altera saldo, não define taxa, não escolhe ativos e não executa operações.
+- **Desconhecido não é zero:** resultado sem dados suficientes sai como indeterminado (`null` + motivo), nunca como `0.00` (PRD §12.2).
 - **Logs** sem valores, descrições de transação ou tokens.
 
 ## Limites de autonomia
 
-Sem autorização explícita do fundador, um agente **não**: inicia uma sprint ou um portão; faz push ou deploy; usa dados reais de terceiros; instala dependência nova; altera segredos ou configuração de produção; mexe em item do escopo congelado (PRD §0.4); declara conformidade jurídica ou regulatória; transforma uma hipótese (meta de custo, latência ou retenção) em fato.
+Sem autorização explícita do fundador, um agente **não**: inicia uma sprint ou um portão; faz push ou deploy; usa dados reais de terceiros; instala dependência nova; altera segredos ou configuração de produção; mexe em item do escopo congelado (PRD §0.4); declara conformidade jurídica ou regulatória; transforma uma hipótese (meta de custo, latência ou retenção) em fato; expõe externamente o módulo de investimento (PRD §12.4); emite aprovação em nome de outro revisor (ex.: o Codex).
 
 ## Comandos
 
