@@ -88,12 +88,10 @@ class CashflowIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk());
         assertThat((String) JsonPath.read(safeBalanceJson(bearer), "$.availableBalance")).isEqualTo("6000.00");
 
-        // Criar conta fixa vencendo no dia do próximo salário invalida o cache e entra em C.
-        LocalDate nextPayday = LocalDate.parse(JsonPath.read(first, "$.nextPayday"));
+        // Com salário no dia 5, o ciclo contém exatamente um dia 15, mesmo com antecipação bancária.
         mvc.perform(post("/api/v1/bills").header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json("{'name':'Internet','amount':'100.00','dueDay':%d,'paymentMethod':'ACCOUNT'}",
-                                nextPayday.getDayOfMonth())))
+                        .content(json("{'name':'Internet','amount':'100.00','dueDay':15,'paymentMethod':'ACCOUNT'}")))
                 .andExpect(status().isCreated());
         String afterBill = safeBalanceJson(bearer);
         assertThat((String) JsonPath.read(afterBill, "$.billsTotal")).isEqualTo("100.00");

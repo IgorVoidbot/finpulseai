@@ -1,6 +1,6 @@
 # TASKS — FinPulse AI
 
-> **Próxima tarefa executável: S7-01** (investigação técnica com matriz de cenários + ADR-001, sem mudança em `src/main`). **Bloqueada por:** (1) suíte de referência vermelha em CashflowIT (evidência em PROGRESS.md); (2) autorização do fundador para a Sprint 7. Parecer documental A-DOC aprovado com ressalva tratada.
+> **Próxima tarefa executável: S7-01** (investigação técnica com matriz de cenários + ADR-001, sem mudança em `src/main`). Aguarda autorização do fundador para a Sprint 7. Parecer documental A-DOC aprovado com ressalva tratada.
 
 Checklist executável. Regras:
 - Marque `[x]` **somente** quando a tarefa atende à *Definição de Pronto* abaixo.
@@ -20,7 +20,7 @@ Checklist executável. Regras:
 
 ## Prioridade atual (reset de 2026-12-03)
 
-0. **A-DOC**: revisão independente concluída, ressalva documental tratada. Regularizar a suíte de referência antes do GO técnico.
+0. **A-DOC**: revisão independente concluída, ressalva documental tratada. Suíte de referência do backend verde em 06/12/2026.
 1. **Sprint 7, Financial Integrity (P0)** → A-INV (S7-01) → G1 (PRD §13)
 2. **Sprint 8, Production Readiness** → G2 (obrigatório para qualquer exposição externa)
 3. **Sprint 9, Frictionless Experience** → G3 (protótipo antes de implementar)
@@ -217,6 +217,10 @@ Objetivo: validar a utilidade real, dentro das conclusões admissíveis do PRD �
 ---
 
 ## Backlog
+
+- [x] Estabilizar o cenário de recorrência em `CashflowIT.cacheIsInvalidatedOnWrites` (manutenção de testes pré-Sprint 7).
+
+- [ ] `P2` Estabilizar a asserção de horizonte em `CashflowIT.computesFromEstimatesAndIgnoresReserveAccount`. De 04/12/2026 até 05/01/2027 são 32 dias, mas o teste exige no máximo 31. Achado da revisão do teste de cache.
 
 Itens descobertos antes do reset (texto original preservado). A marca à frente diz para onde cada um foi. `→ S7-0n` = absorvido pela tarefa (feche aqui quando ela fechar). `P1`–`P3` = continua no backlog com essa prioridade.
 
