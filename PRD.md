@@ -460,7 +460,7 @@ Motor determinístico em Java puro (`engine/confidence`, nome a confirmar). Aval
   - I6: cartão ativo sem dia de fechamento ou de vencimento.
 - **LIMITED** se nenhum critério de INSUFFICIENT valer e qualquer um destes valer:
   - L1: saldo confirmado entre `T_ok` e `T_max`, ou de origem `LEGACY_UNKNOWN`;
-  - L2: essenciais por estimativa do onboarding ou por cobertura parcial;
+  - L2: essenciais calculados com estimativa informada pela pessoa ou com cobertura parcial;
   - L3: casamento ambíguo entre fontes pendente (RF-I4);
   - L4: obrigação com incerteza (vencida além da janela, quitação parcial desconhecida; RF-I6);
   - L5: cartão sem cobertura no ciclo atual;
@@ -478,10 +478,12 @@ Motor determinístico em Java puro (`engine/confidence`, nome a confirmar). Aval
 | Simulador ligado ao plano | Começa no valor do plano | Começa num valor genérico | Começa num valor genérico, sem relação com o Saldo Livre |
 | Explicação por template | Normal | Só blocos coerentes com os motivos | Só o texto do que falta, sem número derivado |
 | Explicação por LLM | Pode ser chamada (se ligada) | Não é chamada | Não é chamada |
-| "Já investi" (`POST /contributions`) | Com a flag `investment-guidance` **desligada**: 404 em qualquer estado (§12.4). Ligada: disponível | Ligada: botão oculto; a API aceita o registro de um aporte que a pessoa **já fez** (é um fato, não uma recomendação), sem sugerir valor | Ligada: botão oculto; a API recusa com 409 (`confidence=INSUFFICIENT`) até o saldo ser confirmado de novo |
+| "Já investi" (`POST /contributions`) | Com a flag `investment-guidance` **desligada**: 404 em qualquer estado (§12.4). Ligada: disponível | Ligada: botão oculto; a API aceita o registro de um aporte que a pessoa **já fez** (é um fato, não uma recomendação), sem sugerir valor | Ligada: botão oculto; a API recusa com 409 (`confidence=INSUFFICIENT`) enquanto persistir qualquer critério I1–I6 |
 | Logs e métricas | Só estado e códigos de motivo, nunca valores | Idem | Idem |
 
-**Testes obrigatórios (S7-10):** API e frontend com (a) essenciais desconhecidos e saldo positivo → `INDETERMINATE`/`null` e nenhuma moeda na tela; (b) divergência de conciliação com saldo positivo → `INSUFFICIENT`; (c) zero calculado → `"0.00"` e `COMPUTED`, distinguível do indeterminado; (d) cada critério isolado e combinações; (e) fronteiras de `T_ok`/`T_max`.
+A S7-10/G1 verifica os estados de confiança em cada canal com o módulo disponível. A S7-08 verifica os efeitos da flag desligada em todos os canais antes da exposição externa (§12.4), inclusive o 404 de aportes em qualquer estado.
+
+**Testes obrigatórios (S7-10):** API e frontend com (a) essenciais desconhecidos e saldo positivo → `INDETERMINATE`/`null` e nenhuma moeda na tela; (b) divergência de conciliação com saldo positivo → `INSUFFICIENT`; (c) zero calculado → `"0.00"` e `COMPUTED`, distinguível do indeterminado; (d) cada critério isolado e combinações; (e) fronteiras de `T_ok`/`T_max`; (f) com alimentação sem cobertura nem estimativa, identificar a categoria na API e no painel, permitir informar e salvar sua estimativa a partir do painel e recalcular. Se outra categoria continuar desconhecida, exibir o motivo correspondente e manter o valor indeterminado; resolvida a última lacuna, sem outro impedimento, exibir o valor recalculado com confiança LIMITED (L2).
 
 ### 12.3 Requisitos para a ADR do modelo temporal (S7-01)
 
@@ -530,7 +532,7 @@ O prazo de ~30 dias é uma meta experimental. **Nenhum portão é aprovado para 
 | :--- | :--- | :--- |
 | **A-DOC** Aprovação documental | Consistência, completude, requisitos verificáveis e planejamento dos documentos (ex.: RESET-001/002) | Integridade operacional; não corrige defeito nenhum |
 | **A-INV** Aprovação da investigação S7-01 | Matriz de cenários executada, defeitos reproduzidos, alternativas e ADR-001, evidências | Que os defeitos estão corrigidos (eles podem continuar abertos) |
-| **G1** Integridade financeira | Correção comprovada de todos os caminhos P0 que produzem resultado incorreto ou acionável sem dados suficientes: R-01, R-02, R-03, R-04, R-07, R-33, R-34, R-35, R-36, mais R-08, R-37 e R-38. Testes de regressão da matriz verdes; RF-I1 a RF-I12 atendidos (exceto RF-I7b); motor de confiança com o contrato do §12.2; revisão independente. **Não depende** do módulo de investimento (E-07): S7-06, S7-08 e S7-09 ficam fora | Segurança operacional e utilidade |
+| **G1** Integridade financeira | Correção comprovada de todos os caminhos P0 que produzem resultado incorreto ou acionável sem dados suficientes: R-01, R-02, R-03, R-04, R-07, R-33, R-34, R-35, R-36, mais R-08, R-37 e R-38. Testes de regressão da matriz verdes; RF-I1 a RF-I12 atendidos (exceto RF-I7b); motor de confiança com o contrato do §12.2 para o módulo disponível; revisão independente. **Não depende** do módulo de investimento (E-07): S7-06, S7-08 e S7-09 ficam fora | Segurança operacional e utilidade |
 | **G2** Segurança e prontidão operacional | Requisitos da Sprint 8 e do §12.5; obrigatório para **qualquer** exposição externa (E-08) | Utilidade |
 | **G3** Validação de experiência | Evidência de compreensão e uso, separando **protótipo** de **funcionalidade implementada** | Utilidade recorrente e retenção |
 | **G4** Avaliação estratégica | Evidência suficiente para a decisão (GO / ITERATE / PIVOT / NO-GO) **na rodada realizada**, dentro das conclusões admissíveis do §12.6 | Nada além do que o experimento permite concluir |

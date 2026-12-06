@@ -5,6 +5,12 @@
 ## Estado atual
 
 - **Estágio estratégico:** MVP avançado, em transição para confiabilidade operacional e validação de produto (PRD §0).
+- **A-DOC:** parecer documental APROVADO COM RESSALVA do subagente revisor Copernicus (mesmo modelo, contexto independente). Confrontou o diff de PRD e TASKS com os dois achados de 1e06513. Ressalva tratada: L2 abrange estimativas fornecidas pelo painel ou no cadastro. A S7-10 cobre recuperação por categoria e recálculo. A S7-08 cobre o 404 com a flag desligada antes da exposição externa.
+- **NO-GO técnico:** suíte de referência vermelha. Regularizar o cenário temporal de CashflowIT em tarefa própria. Sprint 7 aguarda autorização do fundador.
+- **Evidência da sessão:** base `1e06513`, árvore com alterações documentais não commitadas. 2026-12-06 14:40–14:42 (America/Sao_Paulo), Linux x86_64, JDK 25.0.5.1 e Testcontainers local. `cd backend && ./mvnw verify > /tmp/finpulse-adoc-revisao.log 2>&1`: 362 unitários aprovados, 66 integrações com uma falha, zero erros ou ignorados. Relatórios em `backend/target/surefire-reports` e `backend/target/failsafe-reports`. `java -cp backend/target/classes /tmp/FinPulseCicloAdoc.java` reproduziu no motor, com hoje fixado em 06/12/2026, salário no dia 5 e recorrência de 100 no dia 5, os vencimentos de 05/12 e 05/01 dentro do intervalo inclusivo 04/12–05/01. O teste espera apenas um. Reprodução local temporária, sem teste manual ou execução do frontend. Nenhum risco financeiro encerrado.
+
+### Parecer histórico de 1e06513
+
 - **A-DOC da RESET-002 — NO-GO**, revisão independente por Codex CLI em 2026-12-06. A Sprint 7 aguarda nova aprovação documental e autorização própria.
 - **Bloqueador de planejamento:** o PRD §13.1 exige todo o contrato do §12.2 no G1, inclusive o 404 de aportes com a flag desligada. A S7-08 implementa a flag e está explicitamente fora do G1. Explicitar quais testes pertencem à S7-10/G1 e quais dependem da S7-08 antes do beta.
 - **Lacuna da proposta 1:** o teste de essenciais ausentes exige motivo e ausência de valor. Não exige que a pessoa possa informar a estimativa da categoria indicada e obter o recálculo. Registrar esse caminho de recuperação nos critérios da proposta.
@@ -238,3 +244,4 @@
 | 2026-12-03 | Claude Code (Opus 5.5) | FINPULSE-STRATEGIC-RESET-001: auditoria, PRD 3.0, Sprints 7 a 11, RISKS.md, protocolo de agentes. Só documentação | backend 362 + 66 · frontend 86 + lint + build (executados na sessão) · código inalterado |
 | 2026-12-03 | Claude Code (Opus 5.5) | FINPULSE-STRATEGIC-RESET-002: revisão corretiva dos 14 achados do Codex (NO-GO sobre `beebdd0`). Só documentação | executados em `beebdd0` às 12:36: backend 362 + 66 · frontend 86 + lint + build · código inalterado · aguardando nova revisão independente |
 | 2026-12-06 | Codex CLI | A-DOC sobre e56c00b | NO-GO documental; conflito G1/S7-08 e falha na suíte de referência registrados no estado atual |
+| 2026-12-06 | Codex e subagente Copernicus | Correção documental da A-DOC e revisão independente | Dois achados atendidos e ressalva L2 tratada; suíte backend com uma falha reproduzida |

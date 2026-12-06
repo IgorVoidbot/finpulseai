@@ -1,6 +1,6 @@
 # TASKS — FinPulse AI
 
-> **Próxima tarefa executável: S7-01** (investigação técnica com matriz de cenários + ADR-001, sem mudança em `src/main`). **Bloqueada por:** (1) nova revisão independente dos documentos da RESET-002 (portão A-DOC, PRD §13); (2) autorização do fundador.
+> **Próxima tarefa executável: S7-01** (investigação técnica com matriz de cenários + ADR-001, sem mudança em `src/main`). **Bloqueada por:** (1) suíte de referência vermelha em CashflowIT (evidência em PROGRESS.md); (2) autorização do fundador para a Sprint 7. Parecer documental A-DOC aprovado com ressalva tratada.
 
 Checklist executável. Regras:
 - Marque `[x]` **somente** quando a tarefa atende à *Definição de Pronto* abaixo.
@@ -20,7 +20,7 @@ Checklist executável. Regras:
 
 ## Prioridade atual (reset de 2026-12-03)
 
-0. **A-DOC**: nova revisão independente da RESET-002
+0. **A-DOC**: revisão independente concluída, ressalva documental tratada. Regularizar a suíte de referência antes do GO técnico.
 1. **Sprint 7, Financial Integrity (P0)** → A-INV (S7-01) → G1 (PRD §13)
 2. **Sprint 8, Production Readiness** → G2 (obrigatório para qualquer exposição externa)
 3. **Sprint 9, Frictionless Experience** → G3 (protótipo antes de implementar)
@@ -150,7 +150,7 @@ Objetivo: o Saldo Livre nunca sai otimista por defeito de dados, nunca é aprese
 
 - [ ] **S7-10** Financial Confidence Engine e contrato de exibição.
   - **Dep.:** S7-02, S7-03, S7-04, S7-05, S7-07, S7-12, S7-13. Propõe os valores da D-04 e só fecha depois da decisão. **Risco:** R-36.
-  - **CA:** critérios I1–I6 e L1–L6 do PRD §12.2 implementados sem percentual; `status`/`safeToInvest=null` para o indeterminado (nunca zero); contrato por canal do §12.2 em `safe-balance`, `plan/today`, `plan/simulation`, dashboard, simulador, explicações por template e LLM e "Já investi"; testes de API **e** de frontend obrigatórios do §12.2 (a) a (e); M-15 verde.
+  - **CA:** critérios I1–I6 e L1–L6 do PRD §12.2 implementados sem percentual; `status`/`safeToInvest=null` para o indeterminado (nunca zero); contrato por canal do §12.2 com o módulo disponível em `safe-balance`, `plan/today`, `plan/simulation`, dashboard, simulador, explicações por template e LLM e "Já investi"; testes de API **e** de frontend obrigatórios do §12.2 (a) a (f), incluindo salvar a estimativa e recalcular pelo painel; M-15 verde.
 
 - [ ] **S7-11** Portão G1.
   - **Dep.:** S7-02, S7-03, S7-04, S7-05, S7-07, S7-10, S7-12, S7-13.
@@ -160,7 +160,7 @@ Objetivo: o Saldo Livre nunca sai otimista por defeito de dados, nunca é aprese
 
 - [ ] **S7-08** Flag `investment-guidance` no backend.
   - **Dep.:** D-02. **Risco:** R-24, R-09. **Necessária antes de qualquer exposição externa** (dependência do S10-04), não do G1.
-  - **CA:** comportamento do PRD §12.4 em backend, API, frontend, explicações e `POST /contributions`; teste de integração prova que, com a flag desligada, nenhuma resposta contém ticker do catálogo; esconder só na interface **não** atende. O teto por ativo (D-03) fica adiado.
+  - **CA:** comportamento do PRD §12.4 em backend, API, frontend, explicações e `POST /contributions`; teste de integração prova que, com a flag desligada, POST /contributions responde 404 em cada estado de confiança e nenhuma resposta contém ticker do catálogo; esconder só na interface **não** atende. O teto por ativo (D-03) fica adiado.
 - [ ] **S7-06** Concorrência do aporte: reserva única e exclusão sem deadlock.
   - **Dep.:** S7-02 (migration própria, a seguinte; nunca editar uma já aplicada). **Risco:** R-05, R-06. **Prioridade P2.**
   - **CA:** o usuário continua podendo ter várias RESERVE; o aporte não cria duplicata (marca de "reserva padrão" com índice único parcial **ou** trava no usuário); a migration trata duplicatas existentes antes do índice; `DELETE /me` trava as contas na mesma ordem do aporte; testes paralelos.
