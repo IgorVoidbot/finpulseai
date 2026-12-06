@@ -5,13 +5,12 @@
 ## Estado atual
 
 - **Estágio estratégico:** MVP avançado, em transição para confiabilidade operacional e validação de produto (PRD §0).
-- **Missão corrente:** FINPULSE-STRATEGIC-RESET-002, revisão corretiva da documentação depois do **NO-GO do Codex** sobre a RESET-001 (commit `beebdd0`): 3 CRITICAL, 6 HIGH, 4 MEDIUM, 1 LOW. Só documentação e planejamento.
-- **Sprint atual:** nenhuma em execução. Sprints 1 a 6 concluídas; Sprints 7 a 11 replanejadas no `TASKS.md`.
-- **Última tarefa de código concluída:** S6-03 (`e78860c`).
-- **Próxima tarefa executável:** **S7-01**, investigação técnica com matriz M-01 a M-15 e ADR-001, sem mudança em `src/main`; tem portão próprio, o A-INV. **Bloqueada por:** (1) nova revisão independente desta documentação (A-DOC); (2) autorização do fundador.
-- **O parecer do Codex sobre a RESET-001 continua valendo (NO-GO)** até uma nova revisão. Esta sessão não emite aprovação em nome do Codex. O "GO técnico para a Sprint 7" registrado na RESET-001 está **revogado**.
+- **A-DOC da RESET-002 — NO-GO**, revisão independente por Codex CLI em 2026-12-06. A Sprint 7 aguarda nova aprovação documental e autorização própria.
+- **Bloqueador de planejamento:** o PRD §13.1 exige todo o contrato do §12.2 no G1, inclusive o 404 de aportes com a flag desligada. A S7-08 implementa a flag e está explicitamente fora do G1. Explicitar quais testes pertencem à S7-10/G1 e quais dependem da S7-08 antes do beta.
+- **Lacuna da proposta 1:** o teste de essenciais ausentes exige motivo e ausência de valor. Não exige que a pessoa possa informar a estimativa da categoria indicada e obter o recálculo. Registrar esse caminho de recuperação nos critérios da proposta.
+- **Evidência:** `e56c00b`, árvore limpa na avaliação; Linux x86_64, JDK 25.0.5.1, Testcontainers local; 2026-12-06 14:36–14:38 (America/Sao_Paulo). `git diff --stat beebdd0..e56c00b` mostrou seis documentos; `cd backend && ./mvnw verify > /tmp/finpulse-adoc-verify2.log 2>&1` terminou com código 1. Unidade: 362, todas aprovadas. Integração: 66, uma falha, zero erros ou ignorados. Em `CashflowIT.cacheIsInvalidatedOnWrites:99`, a conta recorrente de 100,00 gerou total de 200,00 no cenário do teste. A causa ainda precisa de reprodução com relógio controlado. Relatórios em `backend/target/surefire-reports` e `backend/target/failsafe-reports`. A tentativa inicial em sandbox falhou no lock do Maven; a execução contabilizada teve acesso ao cache e ao Docker. Escopo de revisão documental, sem suíte frontend ou teste manual nesta sessão.
 
-### Evidência executada nesta sessão (RESET-002)
+### Evidência histórica da RESET-002
 
 | Campo | Valor |
 | :--- | :--- |
@@ -23,7 +22,7 @@
 | Relatórios | `backend/target/surefire-reports`, `backend/target/failsafe-reports` (não versionados); log em scratchpad local |
 | Limitações | sem CI; sem teste manual; nenhum teste de reprodução dos defeitos existe ainda (é a S7-01); defeitos confirmados só por leitura de código |
 
-### Impedimentos e decisões pendentes
+### Impedimentos e decisões reportados na RESET-002
 - **A-DOC:** nova revisão independente (Codex) desta documentação.
 - **Autorização do fundador** para a S7-01.
 - **Decisões:** D-01, D-04, D-07, D-08 e D-09 bloqueiam tarefas do G1; D-02 (escopo de investimento no beta), D-05, D-06 e D-10 bloqueiam a Sprint 8 ou o beta; D-03 está adiada (PRD §0.7).
@@ -238,3 +237,4 @@
 | 2026-12-03 | Claude Code (Opus 5.5) | S6-03 Lançamento manual ajusta saldo (lock, delta), aporte com lock + delta, invalidação no frontend + 2 revisões | backend 362 + 66 (offline) · frontend 86 |
 | 2026-12-03 | Claude Code (Opus 5.5) | FINPULSE-STRATEGIC-RESET-001: auditoria, PRD 3.0, Sprints 7 a 11, RISKS.md, protocolo de agentes. Só documentação | backend 362 + 66 · frontend 86 + lint + build (executados na sessão) · código inalterado |
 | 2026-12-03 | Claude Code (Opus 5.5) | FINPULSE-STRATEGIC-RESET-002: revisão corretiva dos 14 achados do Codex (NO-GO sobre `beebdd0`). Só documentação | executados em `beebdd0` às 12:36: backend 362 + 66 · frontend 86 + lint + build · código inalterado · aguardando nova revisão independente |
+| 2026-12-06 | Codex CLI | A-DOC sobre e56c00b | NO-GO documental; conflito G1/S7-08 e falha na suíte de referência registrados no estado atual |
