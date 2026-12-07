@@ -108,13 +108,13 @@ class BalanceReferenceIT extends AbstractIntegrityIT {
     // --- M-07: edição de metadados --------------------------------------------------------------------------
 
     @Test
-    @Disabled("R-33: edição de metadados preserva a confirmação; habilitar na S7-12")
     void renamePreservesConfirmation() throws Exception {
         String bearer = registerUser();
         String id = checkingConfirmedAt(bearer, CONFIRMED);
+        // Contrato da S7-12: o PUT de metadados não transporta saldo (enviá-lo dá 400).
         mvc.perform(put("/api/v1/accounts/" + id).header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json("{'name':'Principal','balance':'1500.00'}")))
+                        .content(json("{'name':'Principal'}")))
                 .andExpect(status().isOk());
         assertThat(reference(id)).isEqualTo(CONFIRMED);
     }
@@ -124,21 +124,17 @@ class BalanceReferenceIT extends AbstractIntegrityIT {
         String id = checkingConfirmedAt(bearer, CONFIRMED);
         manual(bearer, id, "2026-04-01", "100.00", "EXPENSE");
         assertThat(balance(id)).as("controle: delta da aba 2").isEqualByComparingTo("1400.00");
-        // Status deliberadamente livre (200 hoje, 409 depois da S7-12): o teste mede só o efeito no saldo.
+        // A aba antiga (bundle anterior) ainda envia o saldo carregado; desde a S7-12 o PUT o recusa com 400.
+        // O teste mede o efeito no saldo.
         mvc.perform(put("/api/v1/accounts/" + id).header(HttpHeaders.AUTHORIZATION, bearer)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json("{'name':'Principal','balance':'1500.00'}")));
         return id;
     }
 
+    // A caracterização do comportamento anterior (saldo voltava a 1.500,00, o gasto se perdia) saiu da suíte na
+    // S7-12; o resultado observado fica registrado na MATRIX.md (M-07) e em docs/integrity/EVIDENCIA.txt.
     @Test
-    void m07CharacterizesStaleTabRenameRestoringOldBalance() throws Exception {
-        String id = staleTabRenamesAfterExpense(registerUser());
-        assertThat(balance(id)).isEqualByComparingTo("1500.00");
-    }
-
-    @Test
-    @Disabled("R-33: reproduz defeito; habilitar na S7-12")
     void m07StaleTabRenameDoesNotLoseConcurrentExpense() throws Exception {
         String id = staleTabRenamesAfterExpense(registerUser());
         // 409 ou edição só de metadados: em qualquer caso o gasto da aba 2 permanece.

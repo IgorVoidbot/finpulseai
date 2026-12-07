@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
 import { saveSession } from '../api/session';
-import type { Profile } from '../api/types';
+import type { Account, Profile } from '../api/types';
 import { renderWithProviders, stubApi } from '../test/render';
 import { SettingsPage } from './SettingsPage';
 
@@ -85,5 +85,129 @@ describe('SettingsPage — perfil', () => {
       estimateTransportMonthly: null, estimateHealthMonthly: null, reserveMonths: 3, safetyFloor: '200.00',
       safetyPercent: '0.10000000', minContribution: '50.00', targetFixedIncome: '0.60', targetEquity: '0.35', targetReits: '0.05',
     });
+  });
+});
+
+describe('SettingsPage — editar conta (S7-12, R-33)', () => {
+  const checking: Account = { id: 'acc-1', name: 'Conta corrente', type: 'CHECKING', balance: '3280.00',
+    balanceUpdatedAt: '2026-12-06T12:00:00Z', closingDay: null, dueDay: null, version: 4 };
+
+  async function openEdit() {
+    setup();
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar Conta corrente' }));
+    return screen.getByRole('dialog', { name: 'Editar conta' });
+  }
+
+  it('renomear envia só metadados, sem saldo, e não confirma o saldo', async () => {
+    const calls: { key: string; body: unknown }[] = [];
+    stubApi({ ...baseRoutes, 'GET /api/v1/accounts': { body: [checking] },
+      'PUT /api/v1/accounts/acc-1': (init) => {
+        calls.push({ key: 'metadata', body: JSON.parse(init.body as string) });
+        return { body: { ...checking, name: 'Conta Principal', version: 5 } };
+      },
+      'PUT /api/v1/accounts/acc-1/balance': () => { calls.push({ key: 'balance', body: null }); return { body: checking }; },
+    });
+    const dialog = await openEdit();
+    await userEvent.clear(within(dialog).getByLabelText('Nome'));
+    await userEvent.type(within(dialog).getByLabelText('Nome'), 'Conta Principal');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Conta atualizada.')).toBeInTheDocument();
+    expect(calls).toEqual([{ key: 'metadata', body: { name: 'Conta Principal' } }]);
+  });
+
+  it('409: mostra o motivo e o saldo registrado, mantém o valor digitado e a nova tentativa usa a versão relida', async () => {
+    let current = checking;
+    const sent: unknown[] = [];
+    stubApi({ ...baseRoutes, 'GET /api/v1/accounts': () => ({ body: [current] }),
+      'PUT /api/v1/accounts/acc-1/balance': (init) => {
+        const body = JSON.parse(init.body as string) as { balance: string; expectedVersion: number };
+        sent.push(body);
+        if (body.expectedVersion !== current.version) {
+          return { status: 409, body: { detail: 'Esta conta foi alterada desde que você abriu a tela. Confira o saldo atual e confirme de novo.' } };
+        }
+        current = { ...current, balance: body.balance, version: current.version + 1 };
+        return { body: current };
+      },
+    });
+    const dialog = await openEdit();
+    current = { ...checking, balance: '3080.00', version: 5 }; // outra aba lançou um gasto
+    const field = within(dialog).getByLabelText('Saldo atual');
+    await userEvent.clear(field);
+    await userEvent.type(field, '3000');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('foi alterada desde que você abriu');
+    expect(sent).toEqual([{ balance: '3000.00', expectedVersion: 4 }]);
+    expect(await within(dialog).findByText(/Saldo registrado agora: R\$ 3\.080,00/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Saldo atual')).toHaveValue('3000');
+
+    // Salvar de novo sem redigitar confirma o valor declarado com a versão relida (nunca "sucesso" sem gravar).
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Conta atualizada.')).toBeInTheDocument();
+    expect(sent[1]).toEqual({ balance: '3000.00', expectedVersion: 5 });
+  });
+
+  it('"Confirmar este saldo" confirma o mesmo valor com a versão lida', async () => {
+    let sent: unknown = null;
+    stubApi({ ...baseRoutes, 'GET /api/v1/accounts': { body: [checking] },
+      'PUT /api/v1/accounts/acc-1/balance': (init) => {
+        sent = JSON.parse(init.body as string);
+        return { body: { ...checking, version: 5 } };
+      },
+    });
+    const dialog = await openEdit();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Confirmar este saldo' }));
+    expect(await screen.findByText('Saldo confirmado.')).toBeInTheDocument();
+    expect(sent).toEqual({ balance: '3280.00', expectedVersion: 4 });
+  });
+
+  it('salvar sem mudar nada não chama a API nem diz que atualizou', async () => {
+    const fetchFn = stubApi({ ...baseRoutes, 'GET /api/v1/accounts': { body: [checking] } });
+    const dialog = await openEdit();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Nada foi alterado.')).toBeInTheDocument();
+    expect(fetchFn.mock.calls.filter(([, i]) => (i as RequestInit | undefined)?.method === 'PUT')).toHaveLength(0);
+  });
+
+  it('saldo confirmado e metadados com falha: recarrega a lista e a nova tentativa reenvia só os metadados', async () => {
+    const calls: string[] = [];
+    let metadataFails = true;
+    let current = checking;
+    stubApi({ ...baseRoutes, 'GET /api/v1/accounts': () => ({ body: [current] }),
+      'PUT /api/v1/accounts/acc-1/balance': () => {
+        calls.push('balance');
+        current = { ...checking, balance: '3000.00', version: 5 };
+        return { body: current };
+      },
+      'PUT /api/v1/accounts/acc-1': () => {
+        calls.push('metadata');
+        if (metadataFails) { metadataFails = false; return { status: 503, body: { detail: 'Falha temporária.' } }; }
+        return { body: { ...checking, name: 'Principal', balance: '3000.00', version: 6 } };
+      },
+    });
+    const dialog = await openEdit();
+    await userEvent.clear(within(dialog).getByLabelText('Nome'));
+    await userEvent.type(within(dialog).getByLabelText('Nome'), 'Principal');
+    await userEvent.clear(within(dialog).getByLabelText('Saldo atual'));
+    await userEvent.type(within(dialog).getByLabelText('Saldo atual'), '3000');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Falha temporária.');
+    expect(await screen.findByText('R$ 3.000,00')).toBeInTheDocument(); // a lista já mostra o saldo confirmado
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Conta atualizada.')).toBeInTheDocument();
+    expect(calls).toEqual(['balance', 'metadata', 'metadata']);
+  });
+
+  it('saldo com 17 dígitos: 1 centavo de diferença é detectado (sem float)', async () => {
+    const big: Account = { ...checking, balance: '99999999999999999.99' };
+    let sent: unknown = null;
+    stubApi({ ...baseRoutes, 'GET /api/v1/accounts': { body: [big] },
+      'PUT /api/v1/accounts/acc-1/balance': (init) => { sent = JSON.parse(init.body as string); return { body: big }; },
+    });
+    const dialog = await openEdit();
+    await userEvent.clear(within(dialog).getByLabelText('Saldo atual'));
+    await userEvent.type(within(dialog).getByLabelText('Saldo atual'), '99999999999999999,98');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Conta atualizada.')).toBeInTheDocument();
+    expect(sent).toEqual({ balance: '99999999999999999.98', expectedVersion: 4 });
   });
 });

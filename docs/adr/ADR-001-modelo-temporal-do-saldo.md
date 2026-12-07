@@ -2,6 +2,8 @@
 
 **Estado:** proposta da S7-01 para decisão do fundador (D-01, D-08 e D-09). A implementação pertence às tarefas posteriores.
 
+**D-08 adotada como proposta em 06/12/2026** (comandos separados + versão), implementada na S7-12 por instrução do fundador ("pode seguir") depois do teste manual. A aprovação formal da A-INV e de D-01 e D-09 continua pendente.
+
 ## Contexto
 
 A conta persiste um valor e um instante de confirmação. Um ajuste altera apenas o valor. Ao receber uma confirmação, a entidade grava o relógio do processo. O parser oferece a data civil do saldo. Dessa combinação não se pode reconstruir qual evento já estava incluído na confirmação. Um lock serializa as escritas no banco, mas não torna atual a cópia de uma conta que ficou aberta no navegador. Ver M-01 a M-09 na [matriz](../integrity/MATRIX.md).

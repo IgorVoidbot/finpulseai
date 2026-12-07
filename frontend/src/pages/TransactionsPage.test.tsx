@@ -8,7 +8,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const accounts: Account[] = [
   { id: 'acc-1', name: 'Corrente', type: 'CHECKING', balance: '3000.00', balanceUpdatedAt: '2026-03-10T12:00:00Z',
-    closingDay: null, dueDay: null },
+    closingDay: null, dueDay: null, version: 0 },
 ];
 const tx = (id: string, description: string, amount: string, category: Transaction['category']): Transaction => ({
   id, accountId: 'acc-1', occurredOn: '2026-03-09', amount, description, category, categorySource: 'NONE', source: 'CSV',

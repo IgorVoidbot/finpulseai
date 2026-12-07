@@ -81,10 +81,13 @@ class CashflowIT extends AbstractIntegrationTest {
         String first = safeBalanceJson(bearer);
         assertThat((String) JsonPath.read(first, "$.availableBalance")).isEqualTo("5000.00");
 
-        // Atualizar o saldo invalida o cache.
-        mvc.perform(put("/api/v1/accounts/" + account).header(HttpHeaders.AUTHORIZATION, bearer)
+        // Confirmar o saldo invalida o cache. Contrato alterado na S7-12 (R-33): o saldo é confirmado pelo comando
+        // explícito com a versão lida, não mais pelo PUT de metadados. A expectativa (6000,00) não mudou.
+        int version = JsonPath.read(mvc.perform(get("/api/v1/accounts").header(HttpHeaders.AUTHORIZATION, bearer))
+                .andReturn().getResponse().getContentAsString(), "$[0].version");
+        mvc.perform(put("/api/v1/accounts/" + account + "/balance").header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json("{'name':'Corrente','balance':'6000.00'}")))
+                        .content(json("{'balance':'6000.00','expectedVersion':%d}", version)))
                 .andExpect(status().isOk());
         assertThat((String) JsonPath.read(safeBalanceJson(bearer), "$.availableBalance")).isEqualTo("6000.00");
 

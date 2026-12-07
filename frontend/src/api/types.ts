@@ -47,6 +47,8 @@ export interface Account {
   balanceUpdatedAt: string;
   closingDay: number | null;
   dueDay: number | null;
+  /** Versão da conta (S7-12): confirmar o saldo exige a versão lida; se mudou, o servidor responde 409. */
+  version: number;
 }
 
 export interface CreateAccount {

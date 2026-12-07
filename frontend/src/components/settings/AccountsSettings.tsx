@@ -38,25 +38,59 @@ function AccountForm({ account, onDone }: { account?: Account; onDone: (msg: str
   const [closingDay, setClosingDay] = useState(account?.closingDay ? String(account.closingDay) : '');
   const [dueDay, setDueDay] = useState(account?.dueDay ? String(account.dueDay) : '');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Base da edição (S7-12): o estado da conta que o formulário conhece (saldo, versão e metadados). Muda depois de
+  // uma confirmação aceita (a nova tentativa não reconfirma) e depois de um 409 (relida do servidor). O campo de
+  // saldo nunca é sobrescrito pela releitura: o valor digitado é o que a pessoa declarou.
+  const [base, setBase] = useState(account ? { balance: account.balance, version: account.version, name: account.name,
+    closingDay: account.closingDay, dueDay: account.dueDay } : null);
+  const [currentBalance, setCurrentBalance] = useState<string | null>(null);
   const isCard = type === 'CREDIT_CARD';
 
   const save = useMutation({
-    mutationFn: async () => {
+    mutationFn: async ({ confirmSame }: { confirmSame: boolean }) => {
       const value = isCard && !account ? null : parseMoneyInput(balance, { allowNegative: true });
       // Já validados no submit.
       const days = isCard ? { closingDay: parseDay(closingDay) as number, dueDay: parseDay(dueDay) as number } : {};
-      return account
-        ? accountsApi.update(account.id, { name: name.trim(), balance: value ?? account.balance, ...days })
-        : accountsApi.create({ name: name.trim(), type, ...(value ? { balance: value } : {}), ...days });
+      if (!account || !base) {
+        await accountsApi.create({ name: name.trim(), type, ...(value ? { balance: value } : {}), ...days });
+        return 'Conta adicionada.';
+      }
+      // Saldo e metadados são comandos separados (S7-12). Dinheiro comparado como string decimal canônica, nunca
+      // como número. O saldo só é confirmado se mudou ou se a pessoa pediu para confirmar este valor.
+      const balanceChanged = value !== null && value !== parseMoneyInput(base.balance, { allowNegative: true });
+      const metadataChanged = name.trim() !== base.name
+        || (isCard && (days.closingDay !== base.closingDay || days.dueDay !== base.dueDay));
+      const confirms = value !== null && (balanceChanged || confirmSame);
+      if (!confirms && !metadataChanged) return 'Nada foi alterado.';
+      if (confirms) {
+        const saved = await accountsApi.confirmBalance(account.id, { balance: value, expectedVersion: base.version });
+        setBase((b) => b && { ...b, balance: saved.balance, version: saved.version });
+      }
+      if (metadataChanged) await accountsApi.update(account.id, { name: name.trim(), ...days });
+      return confirmSame && !metadataChanged ? 'Saldo confirmado.' : 'Conta atualizada.';
     },
-    onSuccess: async () => {
+    onSuccess: async (message) => {
       await invalidateFinancialData(queryClient);
-      onDone(account ? 'Conta atualizada.' : 'Conta adicionada.');
+      onDone(message);
     },
-    onError: (err) => { if (err instanceof ApiError) setErrors(err.fieldErrors); },
+    onError: async (err) => {
+      if (err instanceof ApiError) setErrors(err.fieldErrors);
+      if (err instanceof ApiError && err.status === 409 && account) {
+        // Conflito: relê a conta para a próxima tentativa usar a versão atual e mostra o saldo registrado agora.
+        const fresh = await queryClient.fetchQuery({ queryKey: ['accounts'], queryFn: accountsApi.list, staleTime: 0 });
+        const current = fresh.find((a) => a.id === account.id);
+        if (current) {
+          setBase({ balance: current.balance, version: current.version, name: current.name,
+            closingDay: current.closingDay, dueDay: current.dueDay });
+          setCurrentBalance(current.balance);
+        }
+      }
+      // Qualquer erro pode ter vindo depois de uma confirmação aceita (falha parcial): recarrega o que depende do saldo.
+      if (account) await invalidateFinancialData(queryClient);
+    },
   });
 
-  function submit(e: FormEvent) {
+  function submit(e: FormEvent, confirmSame = false) {
     e.preventDefault();
     const found: Record<string, string> = {};
     if (!name.trim()) found.name = 'Dê um nome à conta.';
@@ -64,7 +98,7 @@ function AccountForm({ account, onDone }: { account?: Account; onDone: (msg: str
     if (isCard && parseDay(closingDay) === null) found.closingDay = 'Dia entre 1 e 31.';
     if (isCard && parseDay(dueDay) === null) found.dueDay = 'Dia entre 1 e 31.';
     setErrors(found);
-    if (Object.keys(found).length === 0) save.mutate();
+    if (Object.keys(found).length === 0) save.mutate({ confirmSame });
   }
 
   return (
@@ -79,7 +113,9 @@ function AccountForm({ account, onDone }: { account?: Account; onDone: (msg: str
       )}
       {!(isCard && !account) && (
         <MoneyField label={isCard ? 'Saldo da fatura' : 'Saldo atual'} value={balance} onChange={setBalance} error={errors.balance}
-          hint={type === 'CHECKING' ? 'Pode ser negativo (cheque especial).' : undefined} />
+          hint={currentBalance !== null ? `Saldo registrado agora: ${formatBRL(currentBalance)}. Confira e salve de novo.`
+            : account ? 'Alterar o valor confirma o saldo real de agora.'
+            : type === 'CHECKING' ? 'Pode ser negativo (cheque especial).' : undefined} />
       )}
       {isCard && (
         <div className="grid grid-cols-2 gap-3">
@@ -90,6 +126,12 @@ function AccountForm({ account, onDone }: { account?: Account; onDone: (msg: str
         </div>
       )}
       <Button type="submit" block loading={save.isPending}>{account ? 'Salvar' : 'Adicionar conta'}</Button>
+      {account && !isCard && (
+        <Button type="button" variant="secondary" block disabled={save.isPending}
+          onClick={(e) => submit(e, true)}>
+          Confirmar este saldo
+        </Button>
+      )}
     </form>
   );
 }

@@ -2,6 +2,7 @@ package com.finpulse.account;
 
 import com.finpulse.account.AccountDtos.AccountResponse;
 import com.finpulse.account.AccountDtos.CreateAccountRequest;
+import com.finpulse.account.AccountDtos.ConfirmBalanceRequest;
 import com.finpulse.account.AccountDtos.UpdateAccountRequest;
 import com.finpulse.config.CurrentUserId;
 import jakarta.validation.Valid;
@@ -42,5 +43,11 @@ public class AccountController {
     public AccountResponse update(@CurrentUserId UUID userId, @PathVariable UUID id,
             @Valid @RequestBody UpdateAccountRequest req) {
         return accountService.update(userId, id, req);
+    }
+
+    @PutMapping("/{id}/balance")
+    public AccountResponse confirmBalance(@CurrentUserId UUID userId, @PathVariable UUID id,
+            @Valid @RequestBody ConfirmBalanceRequest req) {
+        return accountService.confirmBalance(userId, id, req);
     }
 }

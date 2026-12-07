@@ -4,6 +4,47 @@
 
 ## Estado atual
 
+- **S7-12 (R-33), 2º erro do teste manual, autorizada pelo fundador em 06/12/2026 ("pode seguir com ele"). GO técnico; commit autorizado pelo fundador em 06/12/2026.** Defeito, reproduzido na tela: com o formulário de edição aberto (R$ 3.280) e um gasto de R$ 200 lançado em outra aba, salvar só o nome restaurava R$ 3.280 e apagava o gasto. **D-08 adotada como proposta na ADR-001:** comandos separados + versão.
+  - Backend:
+    - `PUT /accounts/{id}` altera só nome e ciclo do cartão. Um `balance` no corpo dá **400** (`@Null`, em vez de ser ignorado: ignorar mostraria "salvo" sem gravar o saldo declarado).
+    - Novo `PUT /accounts/{id}/balance {balance, expectedVersion}` sob `FOR UPDATE`; responde **409** se a versão mudou.
+    - Migration nova `V3__account_version.sql` e `@Version` em `Account`; `version` exposta no DTO.
+  - Frontend:
+    - Configurações confirma o saldo só se ele mudou, comparando strings decimais, sem `Number`.
+    - Em 409 relê a versão, mantém o valor digitado e mostra o saldo registrado.
+    - Falha parcial recarrega os dados.
+    - "Salvar" sem mudança diz "Nada foi alterado."
+    - Novo botão "Confirmar este saldo" para confirmar o mesmo valor.
+    - O onboarding usa a confirmação com a versão lida.
+  - **Testes vistos falhando antes da correção:**
+    - `AccountBalanceConfirmationIT` (8 casos, incluindo o ciclo do cartão e o 400 do cliente antigo);
+    - os vermelhos do R-33 da S7-01, agora habilitados: `BalanceReferenceIT.renamePreservesConfirmation`, `m07StaleTabRenameDoesNotLoseConcurrentExpense` e `MetadataTemporalIntegrityTest.m07MetadataEditDoesNotRequireBalance`;
+    - 7 testes novos em `SettingsPage.test.tsx`, que falham com o componente antigo e com as duas versões reprovadas em revisão.
+  - **Expectativas de testes existentes alteradas, com justificativa no próprio teste:**
+    - `AccountIT.updatesOwnAccount`: a validação de 2 casas e a normalização 321,9 → 321,90 passaram para a confirmação.
+    - `AccountIT.isolatesAccountsBetweenUsers`: o corpo vai sem saldo, e foi acrescentado o 404 no `/balance`.
+    - `CashflowIT.cacheIsInvalidatedOnWrites`: o saldo é confirmado pelo comando novo; o valor esperado, 6000,00, não mudou.
+    - Caracterizações da S7-01 que afirmavam o comportamento antigo:
+      - `m07CharacterizesStaleTabRenameRestoringOldBalance` saiu da suíte. O resultado anterior (saldo de volta a 1.500, gasto perdido) segue registrado na MATRIX (M-07) e no EVIDENCIA.txt, o que atende o CA "caracterização continua registrada".
+      - O contrato antigo foi trocado por `m07UpdateRejectsBalanceAndAccountHasMappedVersionField`.
+  - **Revisão:** subagente `reviewer` (mesmo modelo, independente só de contexto, R-30).
+    - 1ª rodada REPROVADO. Achados: `Number()` na comparação de dinheiro, formulário preso após 409, falta de confirmação do mesmo valor, `balance` ignorado em silêncio, CA do cartão sem teste.
+    - 2ª rodada APROVADO COM RESSALVAS: 409 seguido de "Salvar" dava sucesso sem gravar; falha parcial sem invalidar o cache; rótulo do botão; metadados relidos no 409.
+    - Todos os achados foram corrigidos com teste. `m07MetadataEditDoesNotRequireBalance` ficou redundante com o teste do contrato; foi mantido por ser o vermelho planejado da S7-01.
+    - No commit, os trechos do R-04 e da S7-12 em `CashflowIT` e `OnboardingPage.tsx` foram separados em commits distintos.
+  - **Evidência:**
+    - 06/12/2026, America/Sao_Paulo, Linux x86_64, JDK 25.0.5.1, Node 22.22.1, Docker 29.9.2.
+    - SHA `beae135`; a árvore tem S7-01, R-04 e S7-12 não commitados.
+    - `cd backend && ./mvnw verify` (21:43–21:44): 400 unidade (8 desabilitados) + 100 integração (12 desabilitados), 0 falha, 0 erro. Log em `/tmp/finpulse-r33-final.log`; relatórios em `backend/target/surefire-reports` e `failsafe-reports`.
+    - `cd frontend && npm test && npm run lint && npm run build` (21:48): 92 testes em 17 arquivos, lint sem aviso, build ok.
+  - **Reteste manual** (stack em 127.0.0.1:8090, LLM desligado, migration V3 aplicada sobre o banco local existente):
+    - renomear com aba velha preservou o gasto (R$ 3.080);
+    - confirmar com aba velha deu 409 com saldo intacto, e salvar de novo sem redigitar gravou o valor declarado com a versão relida;
+    - "Confirmar este saldo" e "Nada foi alterado." funcionaram;
+    - PUT antigo com saldo deu 400 sem alterar nada.
+    - A stack foi derrubada depois.
+    - Limitações: sem CI; automação por CDP; capturas no scratchpad efêmero.
+
 - **Correção do 1º erro do teste manual (R-04/R-38), mitigação parcial, pedida pelo fundador em 06/12/2026.** No teste manual pela interface, o CSV de um cartão com uma única compra de 10/11 abriu 27 dias de "histórico". Os essenciais caíram de R$ 1.749,90 (estimativa) para R$ 407,10, e o Saldo Livre subiu de R$ 0,00 para R$ 981,33. Correção em `SafeToInvestEngine.essentials`: com histórico, a média diária da categoria nunca fica abaixo da estimativa declarada ÷ 30 (basis `ESTIMATE`), e o aviso de histórico parcial informa isso. Registrada no PRD §4.1 e §11. **R-04 e R-38 continuam abertos:** categorias sem estimativa seguem expostas (M-12), e a S7-05 decide se mantém o piso.
   - Teste de regressão `SafeToInvestEngineTest.sparsePartialHistoryNeverProjectsBelowDeclaredEstimate`: sem a correção falhou com 6,11 em vez de 30,00, o mesmo valor visto na tela. `fullHistoryBelowEstimateAlsoUsesEstimate` falhou com 46,00 em vez de 230,00. Também foram adicionados `historyAboveEstimateKeepsHistory` e `refundsThatCancelSpendingStillRespectEstimateFloor`.
   - **Expectativa de teste existente alterada, com justificativa:** `CashflowIT.cacheIsInvalidatedOnWrites` afirmava `PARTIAL_HISTORY` para o mercado depois de uma padaria de R$ 10 há 20 dias. Isso era o próprio R-04 (0,50/dia no lugar de 30,00/dia). O teste passa a afirmar `ESTIMATE` e 30,00. A invalidação do cache continua provada pela troca do aviso `SHORT_HISTORY` → `PARTIAL_HISTORY`.
@@ -12,7 +53,6 @@
   - **Evidência:** 06/12/2026, America/Sao_Paulo, Linux x86_64, JDK 25.0.5.1, Node 22.22.1, Docker 29.9.2. SHA `beae135`, com a árvore da S7-01 e esta correção não commitadas. `cd backend && ./mvnw verify` (21:25–21:27): 400 unidade (9 desabilitados) + 94 integração (14 desabilitados), 0 falha, 0 erro; log em `/tmp/finpulse-r04-final.log`. `cd frontend && npm test && npm run lint && npm run build` (21:19): 86 testes em 17 arquivos, lint sem aviso, build ok.
   - **Reteste manual:** stack local em 127.0.0.1:8090 com LLM desligado, novo usuário fictício, mesmo cenário. Essenciais R$ 1.749,90 com "sua estimativa" em cada item, Saldo Livre R$ 1.154,25 conferido à mão. A stack foi derrubada depois. Limitações: sem CI; teste manual feito por automação do navegador (CDP), com capturas no scratchpad efêmero.
   - **Outros achados do teste manual, ainda sem tratamento:**
-    - R-33: aba velha apaga gasto, reproduzido na tela;
     - R-36: cartão sem dados aparece como R$ 0,00;
     - conta fixa no cartão não entra em F;
     - data de confirmação em Configurações usa o dia UTC (`AccountsSettings.tsx:122`), o que mostra amanhã entre 21h e meia-noite;
@@ -301,3 +341,4 @@
 | 2026-12-06 | Codex com subagentes, revisor Mencius | S7-01 parcial | A-INV NO-GO; matriz, evidência isolada, ADR proposta e lacunas no estado atual |
 | 2026-12-06 | Claude Code; revisor subagente `reviewer` (mesmo modelo) | S7-01: complemento de efeitos persistidos (R-03, R-34, R-35, M-01, M-04, M-07, M-13) | A-INV GO técnico com ressalvas registradas; suíte 396 + 94 verde; aguarda aprovação do fundador |
 | 2026-12-06 | Claude Code; revisor subagente `reviewer` (mesmo modelo) | Teste manual E2E + correção do R-04 (piso da estimativa, mitigação parcial) | APROVADO COM RESSALVAS tratadas; suíte 400 + 94 e frontend 86 verdes; R-04/R-38 seguem abertos |
+| 2026-12-06 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | S7-12 (R-33): D-08, PUT só de metadados + confirmação com versão (V3) | REPROVADO → APROVADO COM RESSALVAS, todas corrigidas; suíte 400 + 100 e frontend 92 verdes; reteste na UI ok; GO, commit autorizado |

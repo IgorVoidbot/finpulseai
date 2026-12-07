@@ -139,3 +139,8 @@ expected: 1600.00
  but was: 1700.00
 [INFO] 
 [ERROR] Tests run: 28, Failures: 14, Errors: 0, Skipped: 0
+
+== S7-12 (06/12/2026, Claude Code) ==
+M-07 passou a verde. Comportamento anterior registrado acima e na MATRIX: o PUT antigo com o saldo carregado
+restaurava 1500.00 e o gasto concorrente se perdia (caracterização removida da suíte nesta tarefa).
+cd backend && ./mvnw verify (21:43-21:44): 400 unidade (8 desabilitados) + 100 integração (12 desabilitados), 0 falha.

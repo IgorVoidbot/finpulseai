@@ -107,7 +107,8 @@ export function OnboardingPage() {
       const checkingBalance = parseMoneyInput(checking, { allowNegative: true }) as string;
       const currentChecking = existing.find((a) => a.type === 'CHECKING');
       if (currentChecking) {
-        await accountsApi.update(currentChecking.id, { name: currentChecking.name, balance: checkingBalance });
+        await accountsApi.confirmBalance(currentChecking.id,
+          { balance: checkingBalance, expectedVersion: currentChecking.version });
       } else {
         await accountsApi.create({ name: 'Conta corrente', type: 'CHECKING', balance: checkingBalance });
       }

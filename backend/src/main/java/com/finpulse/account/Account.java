@@ -9,6 +9,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
@@ -51,6 +52,14 @@ public class Account {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /**
+     * Versão da linha (S7-12, D-08). O Hibernate incrementa a cada alteração da conta. A confirmação absoluta do
+     * saldo compara a versão observada pelo cliente com esta, sob lock, e devolve conflito se mudou.
+     */
+    @Version
+    @Column(nullable = false)
+    private long version;
+
     protected Account() {
     }
 
@@ -62,6 +71,10 @@ public class Account {
         this.balanceUpdatedAt = Instant.now();
         this.closingDay = closingDay;
         this.dueDay = dueDay;
+    }
+
+    public long getVersion() {
+        return version;
     }
 
     public void rename(String name) {

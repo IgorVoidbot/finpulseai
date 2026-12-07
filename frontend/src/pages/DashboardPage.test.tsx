@@ -46,7 +46,7 @@ describe('DashboardPage — Saldo Livre', () => {
 
 describe('DashboardPage — lançamento manual (S6-03)', () => {
   const checking: Account = { id: 'acc-1', name: 'Corrente', type: 'CHECKING', balance: '5000.00',
-    balanceUpdatedAt: '2026-03-10T12:00:00Z', closingDay: null, dueDay: null };
+    balanceUpdatedAt: '2026-03-10T12:00:00Z', closingDay: null, dueDay: null, version: 0 };
 
   it('após lançar um gasto, invalida tudo o que depende do saldo e o Início mostra o novo Saldo Livre sem F5', async () => {
     let posted = false;

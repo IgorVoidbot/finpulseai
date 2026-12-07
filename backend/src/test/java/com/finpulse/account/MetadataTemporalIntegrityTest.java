@@ -9,6 +9,7 @@ import com.finpulse.transaction.TransactionController;
 import com.finpulse.transaction.TransactionDtos.CreateTransactionRequest;
 import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Null;
 import java.lang.reflect.Method;
 import java.lang.reflect.RecordComponent;
 import java.math.BigDecimal;
@@ -30,11 +31,12 @@ import org.springframework.web.bind.annotation.RequestHeader;
  */
 class MetadataTemporalIntegrityTest {
 
+    // Substitui, na S7-12, a caracterização da S7-01 "o PUT exige saldo e a conta não tem versão" (registrada na
+    // MATRIX.md, M-07): o contrato mudou de propósito com a decisão D-08.
     @Test
-    void m07UpdateRequiresBalanceAndAccountHasNoMappedVersionField() throws ReflectiveOperationException {
-        assertThat(UpdateAccountRequest.class.getDeclaredField("balance").isAnnotationPresent(NotNull.class))
-                .isTrue();
-        assertThat(Account.class.getDeclaredFields()).noneMatch(field -> field.isAnnotationPresent(Version.class));
+    void m07UpdateRejectsBalanceAndAccountHasMappedVersionField() throws ReflectiveOperationException {
+        assertThat(UpdateAccountRequest.class.getDeclaredField("balance").isAnnotationPresent(Null.class)).isTrue();
+        assertThat(Account.class.getDeclaredFields()).anyMatch(field -> field.isAnnotationPresent(Version.class));
     }
 
     @Test
@@ -50,7 +52,6 @@ class MetadataTemporalIntegrityTest {
     }
 
     @Test
-    @Disabled("R-33: contrato de edição de metadados sem exigir saldo, a ajustar à decisão D-08 na S7-12")
     void m07MetadataEditDoesNotRequireBalance() {
         assertThat(Arrays.stream(UpdateAccountRequest.class.getRecordComponents())
                 .filter(component -> component.getName().equals("balance"))

@@ -19,8 +19,12 @@ export const profileApi = {
 export const accountsApi = {
   list: () => api<Account[]>('/accounts'),
   create: (body: CreateAccount) => api<Account>('/accounts', { method: 'POST', body }),
-  update: (id: string, body: { name: string; balance: string; closingDay?: number | null; dueDay?: number | null }) =>
+  /** Só metadados: nome e ciclo do cartão. Nunca mexe no saldo. */
+  update: (id: string, body: { name: string; closingDay?: number | null; dueDay?: number | null }) =>
     api<Account>(`/accounts/${id}`, { method: 'PUT', body }),
+  /** Confirma o saldo real agora. Com versão desatualizada (a conta mudou depois da leitura), responde 409. */
+  confirmBalance: (id: string, body: { balance: string; expectedVersion: number }) =>
+    api<Account>(`/accounts/${id}/balance`, { method: 'PUT', body }),
 };
 
 export const cashflowApi = {

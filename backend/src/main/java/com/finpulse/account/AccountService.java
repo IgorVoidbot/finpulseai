@@ -2,8 +2,10 @@ package com.finpulse.account;
 
 import com.finpulse.account.AccountDtos.AccountResponse;
 import com.finpulse.account.AccountDtos.CreateAccountRequest;
+import com.finpulse.account.AccountDtos.ConfirmBalanceRequest;
 import com.finpulse.account.AccountDtos.UpdateAccountRequest;
 import com.finpulse.shared.error.BusinessRuleException;
+import com.finpulse.shared.error.ConflictException;
 import com.finpulse.shared.error.NotFoundException;
 import com.finpulse.shared.money.Money;
 import java.math.BigDecimal;
@@ -47,9 +49,28 @@ public class AccountService {
         // Lock: o UPDATE grava a linha inteira; sem ele, um ajuste concorrente (lançamento, aporte, OFX) se perde.
         Account account = lockOwned(userId, accountId);
         validateCardDays(account.getType(), req.closingDay(), req.dueDay());
+        // Só metadados: saldo e data de confirmação ficam intactos (S7-12, R-33).
         account.rename(req.name().trim());
-        account.updateBalance(Money.normalize(req.balance()));
         account.updateCardCycle(toShort(req.closingDay()), toShort(req.dueDay()));
+        accounts.flush(); // a resposta leva a versão já incrementada
+        events.publishEvent(new FinancialDataChanged(userId));
+        return AccountResponse.from(account);
+    }
+
+    /**
+     * Confirma o saldo absoluto da conta (S7-12, D-08). Sob lock, compara a versão observada pelo cliente com a
+     * atual: se outro evento mudou a conta depois da leitura, recusa com conflito e não grava nada, para que um
+     * formulário antigo não apague lançamentos, aportes ou importações posteriores.
+     */
+    @Transactional
+    public AccountResponse confirmBalance(UUID userId, UUID accountId, ConfirmBalanceRequest req) {
+        Account account = lockOwned(userId, accountId);
+        if (account.getVersion() != req.expectedVersion()) {
+            throw new ConflictException("Esta conta foi alterada desde que você abriu a tela. "
+                    + "Confira o saldo atual e confirme de novo.");
+        }
+        account.updateBalance(Money.normalize(req.balance()));
+        accounts.flush();
         events.publishEvent(new FinancialDataChanged(userId));
         return AccountResponse.from(account);
     }
