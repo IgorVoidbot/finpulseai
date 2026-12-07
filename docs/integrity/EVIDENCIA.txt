@@ -1,0 +1,141 @@
+S7-01 | base beae135, árvore de investigação | 2026-12-06 (America/Sao_Paulo)
+Linux x86_64, JDK 25.0.5.1, Docker local. Dados fictícios. Comandos U/I na MATRIX.md.
+Saída selecionada do Maven. Os logs completos ficam em /tmp/finpulse-s701-{unit,reference}.log.
+
+unit
+[ERROR] Failures:
+[ERROR]   MetadataTemporalIntegrityTest.m07MetadataEditDoesNotRequireBalance:58
+Expecting no elements of:
+  [public java.math.BigDecimal com.finpulse.account.AccountDtos$UpdateAccountRequest.balance()]
+to match given predicate but this element did:
+  public java.math.BigDecimal com.finpulse.account.AccountDtos$UpdateAccountRequest.balance()
+[ERROR]   MetadataTemporalIntegrityTest.m09PlannedDeclarationAcceptsExplicitClientKey:76
+Expecting value to be true but was false
+[ERROR]   MetadataTemporalIntegrityTest.m09PlannedDeclarationAcceptsExplicitClientKey:76
+Expecting value to be true but was false
+[ERROR]   CycleIntegrityTest.m12CannotClaimFullHistoryWithoutProvenCoverage:97
+[List check single element] (1 failure)
+-- failure 1 --
+Expecting actual:
+  HISTORY
+not to be equal to:
+  HISTORY
+at CycleIntegrityTest.lambda$m12CannotClaimFullHistoryWithoutProvenCoverage$0(CycleIntegrityTest.java:98)
+[ERROR]   CycleIntegrityTest.m12CannotClaimFullHistoryWithoutProvenCoverage:97
+[List check single element] (1 failure)
+-- failure 1 --
+Expecting actual:
+  HISTORY
+not to be equal to:
+  HISTORY
+at CycleIntegrityTest.lambda$m12CannotClaimFullHistoryWithoutProvenCoverage$0(CycleIntegrityTest.java:98)
+[ERROR]   CycleIntegrityTest.m12CannotClaimFullHistoryWithoutProvenCoverage:97
+[List check single element] (1 failure)
+-- failure 1 --
+Expecting actual:
+  HISTORY
+not to be equal to:
+  HISTORY
+at CycleIntegrityTest.lambda$m12CannotClaimFullHistoryWithoutProvenCoverage$0(CycleIntegrityTest.java:98)
+[ERROR]   CycleIntegrityTest.m13OutstandingInvoiceSurvivesRollover:175
+Expected size: 1 but was: 0 in:
+[]
+[ERROR]   CycleIntegrityTest.m13OutstandingInvoiceSurvivesRollover:175
+Expected size: 1 but was: 0 in:
+[]
+[ERROR]   CycleIntegrityTest.m13UnpaidBillRetainsOriginalDueDateAndAmountAfterEdit:130
+Expecting actual:
+  [2026-01-22 (java.time.LocalDate)]
+to contain exactly (and in same order):
+  [2025-12-20 (java.time.LocalDate), 2026-01-22 (java.time.LocalDate)]
+but could not find the following elements:
+  [2025-12-20 (java.time.LocalDate)]
+
+[ERROR]   CycleIntegrityTest.m14EqualLengthProjectionPreservesTotalSpent:209
+expected: 100.00
+ but was: 99.90
+[ERROR]   CycleIntegrityTest.m15UnknownEssentialsRequireIndeterminateAmount:237
+expected: null
+ but was: 500.00
+[ERROR]   StatementTemporalIntegrityTest.m01TimedReferencesRetainTheirOrder:33
+Expecting actual:
+  2026-03-31 (java.time.LocalDate)
+to be strictly before:
+  2026-03-31 (java.time.LocalDate)
+
+[ERROR]   StatementTemporalIntegrityTest.m08StatementsFromDistinctAccountsKeepDistinctOrigins:73
+Expecting actual:
+  ParsedStatement[transactions=[], ledgerBalance=null, balanceAsOf=null]
+not to be equal to:
+  ParsedStatement[transactions=[], ledgerBalance=null, balanceAsOf=null]
+
+[INFO]
+[ERROR] Tests run: 38, Failures: 13, Errors: 0, Skipped: 0
+[INFO]
+
+reference
+[ERROR] Failures:
+[ERROR]   BalanceReferenceIT.renamePreservesConfirmation:88
+expected: 2026-03-30T15:00:00Z
+ but was: 2026-12-06T23:26:04.273027Z
+[ERROR]   BalanceReferenceIT.statementPreservesBankReferenceDay:76
+expected: 2026-03-31 (java.time.LocalDate)
+ but was: 2026-12-06 (java.time.LocalDate)
+[INFO]
+[ERROR] Tests run: 3, Failures: 2, Errors: 0, Skipped: 0
+[INFO]
+
+
+=== Complemento S7-01 (Claude Code) | base beae135, árvore de investigação | 2026-12-06 20:59–21:00 (America/Sao_Paulo) ===
+Linux x86_64, JDK 25.0.5.1, Docker 29.9.2, Testcontainers local. Dados fictícios. Comando I2 na MATRIX.md.
+Resultado: 28 testes, 14 caracterizações/controles verdes, 14 falhas deliberadas (todas por asserção), 0 erros, 0 ignorados.
+Logs completos (não versionados, efêmeros): /tmp/finpulse-s701-complemento-i2.log; regressão em /tmp/finpulse-s701-complemento-final.log;
+relatórios em backend/target/surefire-reports e backend/target/failsafe-reports.
+
+[ERROR] Failures: 
+[ERROR]   ObligationWindowIT.m13UnpaidInvoiceOlderThanWindowStillCounts:52 
+expected: "100.00"
+ but was: "0.00"
+[ERROR]   BalanceReferenceIT.m01EarlierStatementSameDayPreservesLaterConfirmation:59 
+expected: 1500.00
+ but was: 3210.75
+[ERROR]   BalanceReferenceIT.m04LaterStatementWithoutTheEventKeepsTheAdjustment:105 
+Expecting actual:
+  3210.75
+to be in:
+  [3160.75, 1450.00]
+
+[ERROR]   BalanceReferenceIT.m07StaleTabRenameDoesNotLoseConcurrentExpense:145 
+expected: 1400.00
+ but was: 1500.00
+[ERROR]   BalanceReferenceIT.renamePreservesConfirmation:119 
+expected: 2026-03-30T15:00:00Z
+ but was: 2026-12-07T00:00:06.491673Z
+[ERROR]   BalanceReferenceIT.statementPreservesBankReferenceDay:79 
+expected: 2026-03-31 (java.time.LocalDate)
+ but was: 2026-12-06 (java.time.LocalDate)
+[ERROR]   CrossSourceDuplicationIT.m10CsvAndOfxOfSameCardCountEachEventOnce:83 
+expected: "13.50"
+ but was: "7.00"
+[ERROR]   CrossSourceDuplicationIT.m10ManualAndImportedPaymentCountOnce:95 
+expected: "16.00"
+ but was: "12.00"
+[ERROR]   StatementIdentityIT.m08ForeignCurrencyStatementWritesNothing:96 
+expected: 1500.00
+ but was: 100.00
+[ERROR]   StatementIdentityIT.m08StatementOfAnotherAccountWritesNothing:79 
+expected: 2000.00
+ but was: 9999.00
+[ERROR]   StatementIdentityIT.m08StatementWithoutAcctIdWritesNothingBeforeLinkResolution:132 
+expected: 1500.00
+ but was: 700.00
+[ERROR]   StatementIdentityIT.m08TwoStatementsAreNeverMerged:115 
+Expecting value to be false but was true
+[ERROR]   OperationRetryIT.m09RetriedContributionAppliesOnce:94 
+expected: 1330.00
+ but was: 1160.00
+[ERROR]   OperationRetryIT.m09RetriedDepositAppliesOnce:77 
+expected: 1600.00
+ but was: 1700.00
+[INFO] 
+[ERROR] Tests run: 28, Failures: 14, Errors: 0, Skipped: 0

@@ -1,6 +1,6 @@
 # TASKS — FinPulse AI
 
-> **Próxima tarefa executável: S7-01** (investigação técnica com matriz de cenários + ADR-001, sem mudança em `src/main`). Aguarda autorização do fundador para a Sprint 7. Parecer documental A-DOC aprovado com ressalva tratada.
+> **Tarefa em investigação: S7-01** (matriz de cenários + ADR-001, sem mudança em `src/main`). Autorizada em 06/12/2026. **A-INV com GO técnico** (revisor do mesmo modelo, com ressalvas registradas na matriz), aguardando aprovação do fundador e da ADR-001. Depois: S7-02 ∥ S7-12.
 
 Checklist executável. Regras:
 - Marque `[x]` **somente** quando a tarefa atende à *Definição de Pronto* abaixo.
@@ -91,7 +91,7 @@ Objetivo: o Saldo Livre nunca sai otimista por defeito de dados, nunca é aprese
 
 **Ordem das migrations:** cada tarefa com migration usa o próximo número livre **no momento do commit**, na ordem de execução: S7-02, depois S7-12 (se precisar de versão de linha), S7-13 (chaves de idempotência), S7-03 (identidade do OFX e vínculo), S7-05 (cobertura), S7-07 (ocorrências de obrigações) e S7-06. Nenhuma migration aplicada é editada.
 
-- [ ] **S7-01** Investigação técnica: matriz de cenários de integridade + ADR-001 (modelo temporal, proveniência e atualização de conta). **Portão próprio: A-INV.**
+- [~] **S7-01** (Codex; complemento Claude Code) Investigação técnica: matriz de cenários de integridade + ADR-001 (modelo temporal, proveniência e atualização de conta). **Portão próprio: A-INV.**
   - **Dep.:** A-DOC aprovado e autorização do fundador. **Risco:** R-01 a R-04, R-07, R-33 a R-38.
   - **Escopo:** nenhuma linha em `src/main`. Entregas: (a) `docs/integrity/MATRIX.md`; (b) testes em `backend/src/test` que executam a matriz; (c) `docs/adr/ADR-001-modelo-temporal-do-saldo.md` cumprindo o PRD §12.3, incluindo a análise da D-08 (atualização de conta: operações separadas × controle otimista de versão × os dois), **sem decidir a arquitetura antes da análise**.
   - **Relógio nos testes (sem tocar `src/main`):** nos ITs, o relógio é controlado por um `Clock` de teste (`@TestBean`/`@MockitoBean` sobre o bean de `TimeConfig`), e `balance_updated_at` é posicionado via JDBC no próprio teste, porque `Account` grava `Instant.now()` direto e ignora o `Clock`. Esse desvio é registrado como achado e corrigido na S7-02.

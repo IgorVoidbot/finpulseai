@@ -4,6 +4,32 @@
 
 ## Estado atual
 
+- **S7-01: A-INV com GO técnico, aguardando a aprovação do fundador.** A investigação foi aberta com autorização em 06/12/2026. Ela não fecha nenhum risco: todos continuam abertos. A [matriz](docs/integrity/MATRIX.md) cobre M-01 a M-15 com as colunas obrigatórias. Cada P0 tem um vermelho deliberado (R-02, R-03, R-04, R-07, R-33, R-34, R-35 e R-36); o R-01 está caracterizado como ambiguidade (M-05, D-01). A [ADR-001](docs/adr/ADR-001-modelo-temporal-do-saldo.md) propõe, para aprovação, confirmação com referência, trilha de ajustes, comandos separados e versão. D-01, D-08 e D-09 seguem para decisão.
+- **Complemento desta sessão (Claude Code):** novos ITs de efeito persistido, sobre uma base comum (`AbstractIntegrityIT`, relógio de 02/04/2026 12:00 em São Paulo):
+  - R-03 / M-10 (`CrossSourceDuplicationIT`): F = 7,00 em vez de 13,50 (CSV × OFX no cartão) e 12,00 em vez de 16,00 (manual × OFX na corrente). Com uma só fonte, os controles dão os valores corretos.
+  - R-34 / M-08 (`StatementIdentityIT`): o extrato da conta 222 grava 9.999 na conta A; um extrato em USD grava 100; um arquivo com dois extratos é mesclado; um extrato sem ACCTID grava saldo e movimento.
+  - R-35 / M-09 (`OperationRetryIT`): o reenvio com a mesma `Idempotency-Key` repete o efeito. No lançamento, 1.700 e duas transações. No aporte, corrente 1.160, reserva 200, 4 ITUB4 e dois aportes.
+  - M-01, M-04 e M-07 com duas abas (`BalanceReferenceIT`): extrato das 12h sobrescreve a confirmação das 18h; o gasto de 50 some; a aba velha restaura 1.500.
+  - M-13 (`ObligationWindowIT`): a fatura vencida há mais de 150 dias sai como F = 0,00. O controle dentro da janela também dá 0,00, então o teste mede o efeito combinado com o corte em `cycleStart`.
+  - Nenhuma linha em `src/main`, nenhuma migration, nenhuma expectativa de teste commitado alterada.
+- **Revisão:** subagente `reviewer` (mesmo modelo; independente só de contexto, R-30), **APROVADO COM RESSALVAS**, A-INV GO técnico condicionado ao registro desta evidência (ressalva 1, feita aqui). Corrigido: o M-04 não exige mais `balanceUpdated=true`; controle do M-13 dentro da janela; a atribuição do M-02 na matriz; a localização dos logs; comentários sobre status livre. Registrado na matriz para a S7-03, S7-04 e S7-07: vínculo do ACCTID pressuposto no M-08 (depende da D-09); vermelho da variante 3 mais fraco que o RF-I10; valor exato nos vermelhos do M-10 e do M-13. **Limitação:** portão revisado só pelo mesmo modelo; recomenda-se uma revisão por outro CLI (Codex) antes da aprovação.
+- **Evidência desta sessão:** 06/12/2026, America/Sao_Paulo, Linux x86_64, JDK 25.0.5.1, Docker 29.9.2, Testcontainers local. SHA `beae135`.
+
+| Execução | Árvore | Comando | Resultado | Hora |
+| :--- | :--- | :--- | :--- | :--- |
+| Base | Mudanças da investigação anterior não commitadas | `cd backend && ./mvnw verify` | 396 unidade (9 desabilitados) + 69 integração (2 desabilitados), 0 falha, 0 erro | 20:46–20:47 |
+| I2 (vermelhos ativados) | Com o complemento | comando I2 da [matriz](docs/integrity/MATRIX.md) | 28 testes: 14 verdes, 14 falhas deliberadas, todas por asserção; 0 erro | 20:59–21:00 |
+| Regressão final | Com o complemento | `cd backend && ./mvnw verify` | 396 unidade (387 aprovados, 9 desabilitados) + 94 integração (80 aprovados, 14 desabilitados), 0 falha, 0 erro, nenhum ignorado por outro motivo. Controles da S6-03: BalanceAdjustmentRuleTest 2/2, ManualBalanceIT 9/9, ImportIT 7/7 | 21:00–21:01 |
+
+  Logs (não versionados): `/tmp/finpulse-s701-complemento-i2.log` e `/tmp/finpulse-s701-complemento-final.log`. Relatórios em `backend/target/surefire-reports` e `backend/target/failsafe-reports`. [Saídas selecionadas](docs/integrity/EVIDENCIA.txt). Limitações: sem CI, sem frontend (não foi tocado), sem teste manual, sem dados reais.
+- **Próximo passo:** aprovação do A-INV e da ADR-001 pelo fundador (de preferência depois de uma revisão do Codex), decisões D-01, D-08 e D-09, commit da S7-01 e depois S7-02 ∥ S7-12.
+
+### Relato da sessão Codex de 06/12/2026 (20:24–20:30), substituído pelo complemento acima
+
+- A-INV NO-GO pelo revisor Mencius (mesmo modelo): R-03, R-34 e R-35 sem efeito persistido; parciais em M-01, M-04, M-07 e M-13. Implementação por Codex com os subagentes Avicenna e Fermat. Regressão reportada: 396 + 69, 0 falha.
+
+### Estado reportado em beae135
+
 - **Estágio estratégico:** MVP avançado, em transição para confiabilidade operacional e validação de produto (PRD §0).
 - **A-DOC:** parecer documental APROVADO COM RESSALVA do subagente revisor Copernicus (mesmo modelo, contexto independente). Confrontou o diff de PRD e TASKS com os dois achados de 1e06513. Ressalva tratada: L2 abrange estimativas fornecidas pelo painel ou no cadastro. A S7-10 cobre recuperação por categoria e recálculo. A S7-08 cobre o 404 com a flag desligada antes da exposição externa.
 - **GO para a correção do teste de cache.** O cenário usa salário no dia 5 e vencimento no dia 15. Há uma única ocorrência no ciclo, mesmo com antecipação bancária. Preservadas as expectativas de total de 100,00 e nome Internet após a criação da conta. O vencimento no dia do salário tem cobertura dedicada em BillReconcilerTest. Próxima tarefa planejada: S7-01, mediante autorização de abertura da Sprint 7.
@@ -252,3 +278,5 @@
 | 2026-12-06 | Codex CLI | A-DOC sobre e56c00b | NO-GO documental; conflito G1/S7-08 e falha na suíte de referência registrados no estado atual |
 | 2026-12-06 | Codex e subagente Copernicus | Correção documental da A-DOC e revisão independente | Dois achados atendidos e ressalva L2 tratada; suíte backend com uma falha reproduzida |
 | 2026-12-06 | Codex e subagente revisor Huygens | Estabilização do teste de cache pré-Sprint 7 | GO; suíte backend 362 + 66 aprovada |
+| 2026-12-06 | Codex com subagentes, revisor Mencius | S7-01 parcial | A-INV NO-GO; matriz, evidência isolada, ADR proposta e lacunas no estado atual |
+| 2026-12-06 | Claude Code; revisor subagente `reviewer` (mesmo modelo) | S7-01: complemento de efeitos persistidos (R-03, R-34, R-35, M-01, M-04, M-07, M-13) | A-INV GO técnico com ressalvas registradas; suíte 396 + 94 verde; aguarda aprovação do fundador |
