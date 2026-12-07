@@ -61,7 +61,8 @@ export interface CreateAccount {
 
 export type WarningCode =
   | 'NO_CHECKING_ACCOUNT' | 'STALE_BALANCE' | 'SHORT_HISTORY' | 'PARTIAL_HISTORY' | 'MISSING_ESTIMATE'
-  | 'OVERDUE_BILL' | 'OVERDUE_INVOICE' | 'OPEN_INVOICE' | 'COMMITMENTS_EXCEED_BALANCE';
+  | 'OVERDUE_BILL' | 'OVERDUE_INVOICE' | 'OPEN_INVOICE' | 'COMMITMENTS_EXCEED_BALANCE' | 'CARD_WITHOUT_RECENT_DATA'
+  | 'CARD_BILL_WITHOUT_CARD';
 
 export interface Warning { code: WarningCode; message: string; amount: DecimalString | null }
 

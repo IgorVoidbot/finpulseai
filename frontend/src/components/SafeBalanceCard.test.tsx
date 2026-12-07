@@ -48,4 +48,27 @@ describe('SafeBalanceCard', () => {
     expect(screen.getByText('aberta')).toBeInTheDocument();
     expect(screen.getByTestId('safe-to-invest')).toHaveTextContent('R$ 0,00');
   });
+
+  it('cartão sem dados recentes: a linha de faturas diz "sem dados recentes" em vez de R$ 0,00 (R-36)', () => {
+    render(<SafeBalanceCard data={breakdown({
+      invoicesTotal: '0.00', invoices: [],
+      warnings: [{ code: 'CARD_WITHOUT_RECENT_DATA', amount: null,
+        message: 'Não há compras do cartão "Cartão" nos últimos 30 dias: a fatura pode estar subestimada. Importe a fatura do cartão.' }],
+    })} />);
+    const row = screen.getByText('Faturas do cartão até o salário').closest('li') as HTMLElement;
+    expect(row).toHaveTextContent('sem dados recentes');
+    expect(row).not.toHaveTextContent('R$ 0,00');
+    expect(screen.getByText('Cartão sem dados recentes')).toBeInTheDocument();
+  });
+
+  it('conta no cartão sem cartão cadastrado: a linha de faturas mantém R$ 0,00 (não há cartão)', () => {
+    render(<SafeBalanceCard data={breakdown({
+      invoicesTotal: '0.00', invoices: [],
+      warnings: [{ code: 'CARD_BILL_WITHOUT_CARD', amount: null,
+        message: 'Há contas fixas no cartão, mas nenhum cartão cadastrado: elas entram como compromisso.' }],
+    })} />);
+    const row = screen.getByText('Faturas do cartão até o salário').closest('li') as HTMLElement;
+    expect(row).toHaveTextContent('−R$ 0,00');
+    expect(screen.getByText('Conta no cartão sem cartão cadastrado')).toBeInTheDocument();
+  });
 });

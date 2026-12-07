@@ -377,6 +377,91 @@ class SafeToInvestEngineTest {
         assertThat(b.invoicesTotal()).isEqualByComparingTo("55.90");
     }
 
+    // ---------- cartão sem dados recentes (mitigação do R-36 até a S7-07/S7-10) ----------
+
+    @Test
+    void cardWithoutRecentPurchasesDoesNotHideCardBills() {
+        // Teste manual: cartão cadastrado sem nenhum lançamento e Netflix no cartão. A conta fixa sumia (C sem ela,
+        // F = 0,00 por falta de dados). Na dúvida, ela entra como compromisso e o aviso explica.
+        Scenario s = new Scenario();
+        s.cards.add(CARD);
+        s.bills.add(bill("Netflix", "39.90", 15, true, "NETFLIX"));
+        SafeBalanceBreakdown b = run(s);
+        assertThat(b.billsTotal()).isEqualByComparingTo("39.90");
+        assertThat(b.bills()).singleElement().satisfies(p -> assertThat(p.name()).isEqualTo("Netflix"));
+        assertThat(b.invoicesTotal()).isEqualByComparingTo("0.00");
+        assertThat(b.warnings()).filteredOn(w -> w.code() == WarningCode.CARD_WITHOUT_RECENT_DATA).singleElement()
+                .satisfies(w -> assertThat(w.message()).contains("\"Cartão\"").contains("subestimad"));
+    }
+
+    @Test
+    void cardBillWithoutAnyCardAccountIsStillACommitment() {
+        Scenario s = new Scenario();
+        s.bills.add(bill("Spotify", "21.90", 20, true, "SPOTIFY"));
+        SafeBalanceBreakdown b = run(s);
+        assertThat(b.billsTotal()).isEqualByComparingTo("21.90");
+        assertThat(codes(b)).contains(WarningCode.CARD_BILL_WITHOUT_CARD).doesNotContain(WarningCode.CARD_WITHOUT_RECENT_DATA);
+    }
+
+    @Test
+    void uncoveredCardBillIsNeverFlaggedOverdueNorSettledByCheckingOutflow() {
+        // Revisão: paga no cartão, ela nunca terá saída na corrente; "vencida, pague antes de investir" seria falso,
+        // e um débito parecido na corrente (outra conta com a mesma palavra-chave) não a quita.
+        Scenario s = new Scenario(); // hoje 10/03, ciclo desde 05/03
+        s.cards.add(CARD);
+        s.bills.add(bill("Netflix", "39.90", 6, true, "NETFLIX"));
+        s.txs.add(new Tx(CHECKING_ID, AccountType.CHECKING, LocalDate.of(2026, 3, 6), new BigDecimal("-39.90"),
+                TransactionCategory.BILLS, "NETFLIX"));
+        SafeBalanceBreakdown b = run(s);
+        assertThat(b.bills()).singleElement().satisfies(p -> assertThat(p.overdue()).isFalse());
+        assertThat(b.billsTotal()).isEqualByComparingTo("39.90");
+        assertThat(codes(b)).doesNotContain(WarningCode.OVERDUE_BILL);
+    }
+
+    @Test
+    void refundAloneIsNotCardData() {
+        Scenario s = new Scenario();
+        s.cards.add(CARD);
+        s.bills.add(bill("Netflix", "39.90", 15, true, "NETFLIX"));
+        s.txs.add(new Tx(CARD_ID, AccountType.CREDIT_CARD, LocalDate.of(2026, 3, 1), new BigDecimal("5.00"),
+                TransactionCategory.SHOPPING, "ESTORNO LOJA"));
+        SafeBalanceBreakdown b = run(s);
+        assertThat(b.billsTotal()).isEqualByComparingTo("39.90");
+        assertThat(codes(b)).contains(WarningCode.CARD_WITHOUT_RECENT_DATA);
+    }
+
+    @Test
+    void onlyPurchasesInTheLast30DaysCountAsCardData() {
+        Scenario s = new Scenario(); // hoje 10/03: janela [09/02, 10/03]
+        s.cards.add(CARD);
+        s.bills.add(bill("Netflix", "39.90", 15, true, "NETFLIX"));
+        s.txs.add(cardSpend("2026-02-08", "100.00", TransactionCategory.SHOPPING, "LOJA")); // 31 dias: fora
+        s.txs.add(new Tx(CARD_ID, AccountType.CREDIT_CARD, LocalDate.of(2026, 3, 1), new BigDecimal("100.00"),
+                TransactionCategory.CREDIT_CARD_PAYMENT, "PAGAMENTO")); // pagamento não é compra
+        assertThat(run(s).billsTotal()).isEqualByComparingTo("39.90");
+
+        s.txs.add(cardSpend("2026-02-09", "10.00", TransactionCategory.SHOPPING, "LOJA")); // 30 dias: dentro
+        SafeBalanceBreakdown covered = run(s);
+        assertThat(covered.billsTotal()).isEqualByComparingTo("0.00");
+        assertThat(codes(covered)).doesNotContain(WarningCode.CARD_WITHOUT_RECENT_DATA);
+    }
+
+    @Test
+    void anyCardWithoutDataKeepsCardBillsAsCommitments() {
+        // Sem saber em qual cartão a conta é cobrada, um cartão sem dados basta para contá-la (pode contar em dobro
+        // se ela estiver no outro cartão: erro para o lado seguro, e o aviso nomeia o cartão sem dados).
+        Scenario s = new Scenario();
+        UUID secondId = UUID.randomUUID();
+        s.cards.add(CARD);
+        s.cards.add(new CardAccount(secondId, "Cartão B", 1, 8));
+        s.bills.add(bill("Netflix", "39.90", 15, true, "NETFLIX"));
+        s.txs.add(cardSpend("2026-03-01", "50.00", TransactionCategory.SHOPPING, "LOJA"));
+        SafeBalanceBreakdown b = run(s);
+        assertThat(b.billsTotal()).isEqualByComparingTo("39.90");
+        assertThat(b.warnings()).filteredOn(w -> w.code() == WarningCode.CARD_WITHOUT_RECENT_DATA).singleElement()
+                .satisfies(w -> assertThat(w.message()).contains("\"Cartão B\""));
+    }
+
     @Test
     void invoiceDueAfterPaydayIsNotDeducted() {
         Scenario s = new Scenario();

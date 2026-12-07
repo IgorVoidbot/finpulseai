@@ -21,6 +21,11 @@ describe('billCycleStatus', () => {
     expect(billCycleStatus(bill({ paymentMethod: 'CREDIT_CARD' }), cycle).status).toBe('ON_CARD');
     expect(billCycleStatus(bill({ active: false }), cycle).status).toBe('INACTIVE');
   });
+  it('conta no cartão listada no Saldo Livre (cartão sem dados, R-36) aparece como pendente, não "no cartão"', () => {
+    expect(billCycleStatus(bill({ paymentMethod: 'CREDIT_CARD' }),
+      { ...cycle, bills: [{ billId: 'b1', name: 'Luz', dueDate: '2026-03-20', amount: '150.00', overdue: false }] }))
+      .toEqual({ status: 'PENDING', dueDate: '2026-03-20' });
+  });
   it('limita o dia ao fim do mês (31 em fevereiro) e atravessa a virada do ano', () => {
     expect(occurrencesInCycle(31, '2026-02-05', '2026-03-05')).toEqual(['2026-02-28']);
     expect(occurrencesInCycle(2, '2025-12-05', '2026-01-05')).toEqual(['2026-01-02']);

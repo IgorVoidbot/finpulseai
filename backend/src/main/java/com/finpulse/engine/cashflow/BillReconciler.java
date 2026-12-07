@@ -24,7 +24,9 @@ import java.util.UUID;
  *   <li>Ocorrências consideradas: vencimento (dia limitado ao fim do mês, sem antecipação) em
  *       {@code [inícioDoCiclo, próximoSalário]}. Ocorrências já vencidas e não pagas no ciclo também contam
  *       (interpretação conservadora) e são marcadas como {@code overdue}.</li>
- *   <li>Contas cobradas no cartão ({@code paidByCard}) são ignoradas: já estão na fatura.</li>
+ *   <li>Contas cobradas no cartão ({@code paidByCard}) são ignoradas: já estão na fatura. Exceção (mitigação do
+ *       R-36): sem dados recentes de cartão, o chamador pede que elas entrem em C, sempre pendentes, nunca vencidas
+ *       nem quitadas por saída da corrente.</li>
  *   <li>Uma ocorrência está paga se existir saída fora do cartão com valor dentro de ±5% do valor da conta,
  *       data em {@code [vencimento − 20 dias, hoje]} e descrição contendo a palavra-chave (palavra inteira).
  *       Cada transação quita no máximo uma ocorrência (ordem cronológica de vencimento).</li>
@@ -41,11 +43,17 @@ public final class BillReconciler {
 
     public List<PendingBill> pending(List<BillDefinition> bills, List<Tx> transactions, LocalDate cycleStart,
             LocalDate nextPayday, LocalDate today) {
+        return pending(bills, transactions, cycleStart, nextPayday, today, false);
+    }
+
+    /** @param includeCardBills conta também as contas cobradas no cartão (fatura sem dados que as comprovem). */
+    public List<PendingBill> pending(List<BillDefinition> bills, List<Tx> transactions, LocalDate cycleStart,
+            LocalDate nextPayday, LocalDate today, boolean includeCardBills) {
         record Occurrence(BillDefinition bill, LocalDate due) {
         }
         List<Occurrence> occurrences = new ArrayList<>();
         for (BillDefinition bill : bills) {
-            if (bill.paidByCard()) {
+            if (bill.paidByCard() && !includeCardBills) {
                 continue;
             }
             for (YearMonth m = YearMonth.from(cycleStart); !m.isAfter(YearMonth.from(nextPayday)); m = m.plusMonths(1)) {
@@ -64,6 +72,13 @@ public final class BillReconciler {
         Set<Integer> used = new HashSet<>();
         List<PendingBill> pending = new ArrayList<>();
         for (Occurrence occ : occurrences) {
+            if (occ.bill().paidByCard()) {
+                // Paga no cartão: nunca é quitada por saída da corrente nem fica "vencida" (não há o que pagar na
+                // conta). Fica pendente até o ciclo virar, como estimativa conservadora da fatura sem dados.
+                pending.add(new PendingBill(occ.bill().id(), occ.bill().name(), occ.due(),
+                        Money.normalize(occ.bill().amount()), false));
+                continue;
+            }
             int match = findPayment(occ.bill(), occ.due(), candidates, used, today);
             if (match >= 0) {
                 used.add(match);

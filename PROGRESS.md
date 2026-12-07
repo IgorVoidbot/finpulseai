@@ -4,6 +4,34 @@
 
 ## Estado atual
 
+- **R-36, mitigação parcial ("cartão sem dados"), 3º erro do teste manual, pedida pelo fundador em 06/12/2026 ("pode seguir para o próximo erro"). GO técnico; commit por tarefa.**
+  - **Defeito:** um cartão sem lançamentos aparecia como "Faturas do cartão: −R$ 0,00", e a conta fixa no cartão (streaming, R$ 39,90) sumia do cálculo, porque o `BillReconciler` supõe que ela já está na fatura.
+  - **Correção provisória**, no espírito do piso do R-04, até a S7-10 (critério L5) e sujeita à D-04:
+    - um cartão sem compras em [hoje − 29, hoje] gera o aviso `CARD_WITHOUT_RECENT_DATA`;
+    - havendo contas fixas no cartão, elas entram em C, sempre pendentes, nunca vencidas nem quitadas por saída da corrente;
+    - conta fixa no cartão sem nenhum cartão cadastrado gera `CARD_BILL_WITHOUT_CARD` e também entra em C;
+    - a linha de faturas mostra "sem dados recentes" no lugar de R$ 0,00;
+    - Contas fixas mostra "Pendente" quando o motor conta a conta;
+    - o explicador ganhou os dois templates, sem número.
+  - **Custos aceitos:**
+    - pode contar em dobro uma conta que esteja num cartão com dados quando outro cartão está sem dados (lado seguro);
+    - um cartão parado cadastrado gera aviso permanente até ser excluído (registrado no R-36 e na S7-10).
+  - **Testes vistos falhando antes da correção:**
+    - 7 testes novos no `SafeToInvestEngineTest`;
+    - 1 em `billStatus.test.ts` e 2 em `SafeBalanceCard.test.tsx`.
+    - Nenhuma expectativa existente alterada.
+  - **Revisão:** subagente `reviewer` (mesmo modelo, independente só de contexto) APROVADO COM RESSALVAS. Corrigidas com teste: aviso falso de conta vencida; estorno contado como compra; quitação pela corrente; rótulo sem cartão; status da tela de contas. Registradas: cartão parado (R-36 e S7-10); datas futuras não contam como cobertura (lado seguro).
+  - **Evidência:**
+    - 06/12/2026, America/Sao_Paulo, Linux x86_64, JDK 25.0.5.1, Node 22.22.1, Docker 29.9.2. SHA `a21bb0d` com esta mudança não commitada.
+    - `cd backend && ./mvnw verify` (22:08–22:09): 406 unidade (8 desabilitados) + 100 integração (12 desabilitados), 0 falha, 0 erro. Log em `/tmp/finpulse-r36-final.log`.
+    - `cd frontend && npm test && npm run lint && npm run build` (22:09): 95 testes em 17 arquivos, lint sem aviso, build ok.
+  - **Reteste manual** com usuário fictício novo (corrente R$ 4.000, cartão sem lançamentos, streaming R$ 39,90 e academia R$ 99,00 no cartão):
+    - C = R$ 138,90, faturas "sem dados recentes", aviso do cartão;
+    - Saldo Livre conferido à mão;
+    - Contas fixas mostra "Pendente".
+    - A stack foi derrubada. Limitações: sem CI; automação por CDP.
+  - **R-36 continua aberto:** o contrato de confiança, com indeterminado e LIMITED, é a S7-10.
+
 - **S7-12 (R-33), 2º erro do teste manual, autorizada pelo fundador em 06/12/2026 ("pode seguir com ele"). GO técnico; commit autorizado pelo fundador em 06/12/2026.** Defeito, reproduzido na tela: com o formulário de edição aberto (R$ 3.280) e um gasto de R$ 200 lançado em outra aba, salvar só o nome restaurava R$ 3.280 e apagava o gasto. **D-08 adotada como proposta na ADR-001:** comandos separados + versão.
   - Backend:
     - `PUT /accounts/{id}` altera só nome e ciclo do cartão. Um `balance` no corpo dá **400** (`@Null`, em vez de ser ignorado: ignorar mostraria "salvo" sem gravar o saldo declarado).
@@ -53,8 +81,6 @@
   - **Evidência:** 06/12/2026, America/Sao_Paulo, Linux x86_64, JDK 25.0.5.1, Node 22.22.1, Docker 29.9.2. SHA `beae135`, com a árvore da S7-01 e esta correção não commitadas. `cd backend && ./mvnw verify` (21:25–21:27): 400 unidade (9 desabilitados) + 94 integração (14 desabilitados), 0 falha, 0 erro; log em `/tmp/finpulse-r04-final.log`. `cd frontend && npm test && npm run lint && npm run build` (21:19): 86 testes em 17 arquivos, lint sem aviso, build ok.
   - **Reteste manual:** stack local em 127.0.0.1:8090 com LLM desligado, novo usuário fictício, mesmo cenário. Essenciais R$ 1.749,90 com "sua estimativa" em cada item, Saldo Livre R$ 1.154,25 conferido à mão. A stack foi derrubada depois. Limitações: sem CI; teste manual feito por automação do navegador (CDP), com capturas no scratchpad efêmero.
   - **Outros achados do teste manual, ainda sem tratamento:**
-    - R-36: cartão sem dados aparece como R$ 0,00;
-    - conta fixa no cartão não entra em F;
     - data de confirmação em Configurações usa o dia UTC (`AccountsSettings.tsx:122`), o que mostra amanhã entre 21h e meia-noite;
     - resumo de Transações conta o pagamento de fatura como entrada e como saída;
     - eixo do gráfico com rótulos repetidos;
@@ -342,3 +368,4 @@
 | 2026-12-06 | Claude Code; revisor subagente `reviewer` (mesmo modelo) | S7-01: complemento de efeitos persistidos (R-03, R-34, R-35, M-01, M-04, M-07, M-13) | A-INV GO técnico com ressalvas registradas; suíte 396 + 94 verde; aguarda aprovação do fundador |
 | 2026-12-06 | Claude Code; revisor subagente `reviewer` (mesmo modelo) | Teste manual E2E + correção do R-04 (piso da estimativa, mitigação parcial) | APROVADO COM RESSALVAS tratadas; suíte 400 + 94 e frontend 86 verdes; R-04/R-38 seguem abertos |
 | 2026-12-06 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | S7-12 (R-33): D-08, PUT só de metadados + confirmação com versão (V3) | REPROVADO → APROVADO COM RESSALVAS, todas corrigidas; suíte 400 + 100 e frontend 92 verdes; reteste na UI ok; GO, commit autorizado |
+| 2026-12-06 | Claude Code; revisor subagente `reviewer` (mesmo modelo) | R-36: mitigação para cartão sem dados recentes (L5 provisório) | APROVADO COM RESSALVAS, corrigidas ou registradas; suíte 406 + 100 e frontend 95 verdes; reteste na UI ok; R-36 segue aberto |

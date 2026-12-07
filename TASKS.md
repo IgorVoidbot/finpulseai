@@ -148,10 +148,12 @@ Objetivo: o Saldo Livre nunca sai otimista por defeito de dados, nunca é aprese
 - [ ] **S7-07** Obrigações vencidas, acumuladas e alteradas.
   - **Dep.:** S7-02. **Risco:** R-07.
   - **CA:** RF-I6 atendido. Hoje contas fixas são modelos sem ocorrência persistida e somem por gerar ocorrências só a partir de `cycleStart`; faturas somem por `cycleStart` e por `ABSORBER_LOOKBACK_DAYS = 40`, além da janela de 150 dias das transações. A tarefa cria **ocorrências persistidas** de obrigação (migration própria, na ordem acima) com estado (aberta, paga, parcial, dispensada), para que obrigações em aberto não dependam de nenhuma janela; regras explícitas para quitação parcial, dispensa ou cancelamento pelo usuário, mudança de valor e de vencimento (vale a versão vigente na data do vencimento); incerteza → motivo L4; M-13 verde, com viradas de ciclo, mês e ano.
+  - **Nota (06/12/2026):** com a mitigação do R-36, contas fixas no cartão podem virar ocorrência em C quando o cartão está sem dados (sempre pendentes, nunca vencidas nem quitadas pela corrente). As ocorrências persistidas precisam cobrir esse caso.
 
 - [ ] **S7-10** Financial Confidence Engine e contrato de exibição.
   - **Dep.:** S7-02, S7-03, S7-04, S7-05, S7-07, S7-12, S7-13. Propõe os valores da D-04 e só fecha depois da decisão. **Risco:** R-36.
   - **CA:** critérios I1–I6 e L1–L6 do PRD §12.2 implementados sem percentual; `status`/`safeToInvest=null` para o indeterminado (nunca zero); contrato por canal do §12.2 com o módulo disponível em `safe-balance`, `plan/today`, `plan/simulation`, dashboard, simulador, explicações por template e LLM e "Já investi"; testes de API **e** de frontend obrigatórios do §12.2 (a) a (f), incluindo salvar a estimativa e recalcular pelo painel; M-15 verde.
+  - **Nota (06/12/2026):** os avisos `CARD_WITHOUT_RECENT_DATA` e `CARD_BILL_WITHOUT_CARD` e o `BillReconciler.pending(..., includeCardBills)` são mitigação provisória do R-36: substituir pelo motivo L5 (LIMITED) e rever ou remover a heurística de 30 dias com a D-04. Considerar um estado "ativo" para cartão parado.
 
 - [ ] **S7-11** Portão G1.
   - **Dep.:** S7-02, S7-03, S7-04, S7-05, S7-07, S7-10, S7-12, S7-13.

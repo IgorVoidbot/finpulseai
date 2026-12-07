@@ -2,6 +2,7 @@ package com.finpulse.engine.cashflow;
 
 import com.finpulse.engine.cashflow.BillReconciler.PendingBill;
 import com.finpulse.engine.cashflow.CardInvoiceCalculator.CardInvoice;
+import com.finpulse.engine.cashflow.CashflowModel.CardAccount;
 import com.finpulse.engine.cashflow.CashflowModel.CheckingAccount;
 import com.finpulse.engine.cashflow.CashflowModel.Tx;
 import com.finpulse.engine.cashflow.SafeBalanceBreakdown.AverageBasis;
@@ -40,6 +41,7 @@ public final class SafeToInvestEngine {
     static final int FULL_HISTORY_DAYS = 30;
     static final int MIN_HISTORY_DAYS = 14;
     static final int STALE_BALANCE_DAYS = 3;
+    static final int CARD_RECENT_DAYS = 30;
     private static final BigDecimal THIRTY = BigDecimal.valueOf(30);
     private static final DateTimeFormatter BR_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
@@ -102,9 +104,32 @@ public final class SafeToInvestEngine {
             }
         }
 
+        // R-36, mitigação até a S7-07/S7-10 (critério L5): cartão sem compras recentes não comprova a fatura. Sem
+        // saber em qual cartão cada conta fixa é cobrada, um cartão sem dados basta para que as contas no cartão
+        // entrem em C. Na dúvida, menos Saldo Livre (pode contar em dobro se a conta estiver num cartão com dados).
+        List<String> cardsWithoutData = new ArrayList<>();
+        for (CardAccount card : in.cards()) {
+            if (!hasRecentPurchase(card, in.transactions(), today)) {
+                cardsWithoutData.add(card.name());
+            }
+        }
+        boolean hasCardBills = in.bills().stream().anyMatch(b -> b.paidByCard());
+        boolean cardBillsUncovered = hasCardBills && (in.cards().isEmpty() || !cardsWithoutData.isEmpty());
+        for (String name : cardsWithoutData) {
+            warnings.add(new Warning(WarningCode.CARD_WITHOUT_RECENT_DATA,
+                    "Não há compras do cartão \"" + name + "\" nos últimos " + CARD_RECENT_DAYS
+                            + " dias: a fatura pode estar subestimada. Importe a fatura do cartão."
+                            + (hasCardBills ? " Até lá, as contas fixas no cartão entram como compromisso." : ""),
+                    null));
+        }
+        if (hasCardBills && in.cards().isEmpty()) {
+            warnings.add(new Warning(WarningCode.CARD_BILL_WITHOUT_CARD,
+                    "Há contas fixas no cartão, mas nenhum cartão cadastrado: elas entram como compromisso.", null));
+        }
+
         // C — contas fixas
         List<PendingBill> bills = billReconciler.pending(in.bills(), in.transactions(), cycleStart, nextPayday,
-                today);
+                today, cardBillsUncovered);
         BigDecimal billsTotal = Money.ZERO;
         for (PendingBill bill : bills) {
             billsTotal = billsTotal.add(bill.amount());
@@ -213,6 +238,14 @@ public final class SafeToInvestEngine {
                     null));
         }
         return items;
+    }
+
+    /** Compra (saída que não é pagamento de fatura; estorno não conta) no cartão em [hoje − 29, hoje]. */
+    private static boolean hasRecentPurchase(CardAccount card, List<Tx> txs, LocalDate today) {
+        LocalDate from = today.minusDays(CARD_RECENT_DAYS - 1L);
+        return txs.stream().anyMatch(t -> t.accountId().equals(card.id())
+                && t.category() != TransactionCategory.CREDIT_CARD_PAYMENT && t.amount().signum() < 0
+                && !t.date().isBefore(from) && !t.date().isAfter(today));
     }
 
     /** Gasto líquido da categoria na janela (saídas menos estornos), nunca negativo. Todas as contas contam. */

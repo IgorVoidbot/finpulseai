@@ -71,6 +71,13 @@ public record SafeBalanceBreakdown(
         MISSING_ESTIMATE,
         OVERDUE_BILL,
         OVERDUE_INVOICE,
+        /**
+         * Cartão sem compras nos últimos 30 dias (ou conta fixa no cartão sem cartão cadastrado): a fatura pode estar
+         * subestimada e as contas fixas no cartão entram em C. Mitigação do R-36 até a S7-07/S7-10 (critério L5).
+         */
+        CARD_WITHOUT_RECENT_DATA,
+        /** Conta fixa marcada no cartão sem nenhum cartão cadastrado: entra em C (mitigação do R-36). */
+        CARD_BILL_WITHOUT_CARD,
         /** Fatura ainda aberta: novas compras no crédito aumentam F e reduzem o Saldo Livre. */
         OPEN_INVOICE,
         COMMITMENTS_EXCEED_BALANCE

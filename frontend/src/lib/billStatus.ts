@@ -34,13 +34,15 @@ export function occurrencesInCycle(dueDay: number, cycleStart: string, nextPayda
  * Status de uma conta fixa no ciclo atual. O backend não devolve status por conta: ele lista no Saldo Livre só
  * as ocorrências ainda não pagas (com `overdue`). Então:
  * vencida = pendente com vencimento passado; pendente = listada; paga = tem ocorrência no ciclo mas já foi
- * conciliada (não está na lista); sem ocorrência no ciclo = próximo ciclo. Cartão de crédito entra na fatura.
+ * conciliada (não está na lista); sem ocorrência no ciclo = próximo ciclo. Cartão de crédito entra na fatura, salvo
+ * quando o motor a lista como pendente por falta de dados do cartão.
  */
 export function billCycleStatus(bill: Bill, cycle: Pick<SafeBalanceBreakdown, 'cycleStart' | 'nextPayday' | 'bills'>):
   BillCycleStatus {
   if (!bill.active) return { status: 'INACTIVE', dueDate: null };
-  if (bill.paymentMethod === 'CREDIT_CARD') return { status: 'ON_CARD', dueDate: null };
   const pending = cycle.bills.filter((b) => b.billId === bill.id).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  // No cartão: "na fatura", salvo quando o Saldo Livre a conta como pendente (cartão sem dados, R-36).
+  if (bill.paymentMethod === 'CREDIT_CARD' && !pending[0]) return { status: 'ON_CARD', dueDate: null };
   const overdue = pending.find((b) => b.overdue);
   if (overdue) return { status: 'OVERDUE', dueDate: overdue.dueDate };
   if (pending[0]) return { status: 'PENDING', dueDate: pending[0].dueDate };

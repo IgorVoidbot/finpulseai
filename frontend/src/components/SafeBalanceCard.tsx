@@ -8,8 +8,8 @@ import { WarningList } from './WarningList';
 import { Badge } from './ui/Badge';
 import { Card } from './ui/Card';
 
-function Row({ label, value, sign, children }: { label: string; value: DecimalString; sign: '+' | '−' | '=';
-  children?: ReactNode }) {
+function Row({ label, value, sign, children, valueText }: { label: string; value: DecimalString; sign: '+' | '−' | '=';
+  children?: ReactNode; valueText?: string }) {
   const content = (
     <span className="flex w-full items-center justify-between gap-3 py-2.5">
       <span className="flex items-center gap-1.5 text-sm text-slate-300">
@@ -19,7 +19,9 @@ function Row({ label, value, sign, children }: { label: string; value: DecimalSt
         {label}
       </span>
       <span className="text-sm font-medium text-slate-100 tabular">
-        <span className={`mr-1 ${sign === '+' ? 'text-emerald-400' : 'text-slate-400'}`} aria-hidden>{sign}</span>{formatBRL(value)}
+        {valueText ?? (
+          <><span className={`mr-1 ${sign === '+' ? 'text-emerald-400' : 'text-slate-400'}`} aria-hidden>{sign}</span>{formatBRL(value)}</>
+        )}
       </span>
     </span>
   );
@@ -37,6 +39,7 @@ function Row({ label, value, sign, children }: { label: string; value: DecimalSt
 
 /** Indicador principal: quanto dá para investir hoje e o raio-x de cada dedução (PRD §4.1). */
 export function SafeBalanceCard({ data }: { data: SafeBalanceBreakdown }) {
+  const cardWithoutData = data.warnings.some((w) => w.code === 'CARD_WITHOUT_RECENT_DATA');
   const negativeBalance = signOf(data.availableBalance) < 0;
   return (
     <Card aria-labelledby="safe-balance-title" className="relative overflow-hidden">
@@ -74,7 +77,9 @@ export function SafeBalanceCard({ data }: { data: SafeBalanceBreakdown }) {
             </ul>
           ) : undefined}
         </Row>
-        <Row label="Faturas do cartão até o salário" value={data.invoicesTotal} sign="−">
+        {/* R-36 (mitigação): sem compras recentes do cartão, "R$ 0,00" pareceria um valor conhecido. */}
+        <Row label="Faturas do cartão até o salário" value={data.invoicesTotal} sign="−"
+          valueText={cardWithoutData && data.invoices.length === 0 ? 'sem dados recentes' : undefined}>
           {data.invoices.length > 0 ? (
             <ul className="space-y-1">
               {data.invoices.map((inv) => (
