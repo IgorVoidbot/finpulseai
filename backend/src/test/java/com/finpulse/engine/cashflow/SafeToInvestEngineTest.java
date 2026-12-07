@@ -287,6 +287,67 @@ class SafeToInvestEngineTest {
         assertThat(codes(b)).containsExactly(WarningCode.SHORT_HISTORY, WarningCode.MISSING_ESTIMATE);
     }
 
+    /**
+     * R-04/R-38 (mitigação até a S7-05): a cobertura do histórico ainda não é comprovada, então uma média de
+     * histórico esparso não pode ficar abaixo da estimativa declarada para a categoria. Reproduz o teste manual de
+     * 06/12/2026: um extrato com uma compra antiga abriu 27 dias de "histórico" e derrubou mercado de 900,00/mês
+     * para 165,00 em 27 dias.
+     */
+    @Test
+    void sparsePartialHistoryNeverProjectsBelowDeclaredEstimate() {
+        Scenario s = new Scenario();
+        s.historyStart = LocalDate.of(2026, 2, 12); // 12/02 a 10/03 = 27 dias
+        s.estimates.put(TransactionCategory.GROCERIES, new BigDecimal("900.00"));
+        s.txs.add(spend("2026-03-02", "45.00", TransactionCategory.GROCERIES));
+        s.txs.add(spend("2026-03-10", "120.00", TransactionCategory.GROCERIES));
+        SafeBalanceBreakdown b = run(s);
+        // Histórico: 165,00 / 27 = 6,11/dia. Estimativa: 900,00 / 30 = 30,00/dia × 23 = 690,00.
+        assertThat(item(b, TransactionCategory.GROCERIES).dailyAverage()).isEqualByComparingTo("30.00");
+        assertThat(item(b, TransactionCategory.GROCERIES).projected()).isEqualByComparingTo("690.00");
+        assertThat(item(b, TransactionCategory.GROCERIES).basis()).isEqualTo(AverageBasis.ESTIMATE);
+        assertThat(b.warnings()).singleElement().satisfies(w -> assertThat(w.message())
+                .contains("27 dias").contains("usamos a estimativa"));
+    }
+
+    @Test
+    void refundsThatCancelSpendingStillRespectEstimateFloor() {
+        Scenario s = new Scenario();
+        s.estimates.put(TransactionCategory.HEALTH, new BigDecimal("150.00"));
+        s.txs.add(spend("2026-03-01", "80.00", TransactionCategory.HEALTH));
+        s.txs.add(new Tx(CHECKING_ID, AccountType.CHECKING, LocalDate.of(2026, 3, 3), new BigDecimal("80.00"),
+                TransactionCategory.HEALTH, "ESTORNO FARMACIA"));
+        SafeBalanceBreakdown b = run(s);
+        // Gasto líquido zero no histórico; o piso de 150,00 / 30 = 5,00 × 23 = 115,00 prevalece.
+        assertThat(item(b, TransactionCategory.HEALTH).projected()).isEqualByComparingTo("115.00");
+        assertThat(item(b, TransactionCategory.HEALTH).basis()).isEqualTo(AverageBasis.ESTIMATE);
+    }
+
+    @Test
+    void fullHistoryBelowEstimateAlsoUsesEstimate() {
+        Scenario s = new Scenario(); // historyStart em 01/01: histórico completo
+        s.estimates.put(TransactionCategory.MEALS, new BigDecimal("300.00"));
+        s.txs.add(spend("2026-03-01", "60.00", TransactionCategory.MEALS));
+        SafeBalanceBreakdown b = run(s);
+        // Histórico: 60,00 / 30 = 2,00/dia. Estimativa: 300,00 / 30 = 10,00/dia × 23 = 230,00.
+        assertThat(item(b, TransactionCategory.MEALS).projected()).isEqualByComparingTo("230.00");
+        assertThat(item(b, TransactionCategory.MEALS).basis()).isEqualTo(AverageBasis.ESTIMATE);
+    }
+
+    @Test
+    void historyAboveEstimateKeepsHistory() {
+        Scenario s = new Scenario();
+        s.estimates.put(TransactionCategory.GROCERIES, new BigDecimal("300.00"));
+        s.estimates.put(TransactionCategory.HEALTH, BigDecimal.ZERO); // zero informado nunca eleva a projeção
+        s.txs.add(spend("2026-03-01", "900.00", TransactionCategory.GROCERIES));
+        s.txs.add(spend("2026-03-02", "60.00", TransactionCategory.HEALTH));
+        SafeBalanceBreakdown b = run(s);
+        // Mercado: 900,00 / 30 = 30,00 × 23 = 690,00 > estimativa (10,00/dia). Saúde: 2,00 × 23 = 46,00.
+        assertThat(item(b, TransactionCategory.GROCERIES).projected()).isEqualByComparingTo("690.00");
+        assertThat(item(b, TransactionCategory.GROCERIES).basis()).isEqualTo(AverageBasis.HISTORY);
+        assertThat(item(b, TransactionCategory.HEALTH).projected()).isEqualByComparingTo("46.00");
+        assertThat(item(b, TransactionCategory.HEALTH).basis()).isEqualTo(AverageBasis.HISTORY);
+    }
+
     @Test
     void partialHistoryAveragesOverAvailableDays() {
         Scenario s = new Scenario();

@@ -4,6 +4,26 @@
 
 ## Estado atual
 
+- **Correção do 1º erro do teste manual (R-04/R-38), mitigação parcial, pedida pelo fundador em 06/12/2026.** No teste manual pela interface, o CSV de um cartão com uma única compra de 10/11 abriu 27 dias de "histórico". Os essenciais caíram de R$ 1.749,90 (estimativa) para R$ 407,10, e o Saldo Livre subiu de R$ 0,00 para R$ 981,33. Correção em `SafeToInvestEngine.essentials`: com histórico, a média diária da categoria nunca fica abaixo da estimativa declarada ÷ 30 (basis `ESTIMATE`), e o aviso de histórico parcial informa isso. Registrada no PRD §4.1 e §11. **R-04 e R-38 continuam abertos:** categorias sem estimativa seguem expostas (M-12), e a S7-05 decide se mantém o piso.
+  - Teste de regressão `SafeToInvestEngineTest.sparsePartialHistoryNeverProjectsBelowDeclaredEstimate`: sem a correção falhou com 6,11 em vez de 30,00, o mesmo valor visto na tela. `fullHistoryBelowEstimateAlsoUsesEstimate` falhou com 46,00 em vez de 230,00. Também foram adicionados `historyAboveEstimateKeepsHistory` e `refundsThatCancelSpendingStillRespectEstimateFloor`.
+  - **Expectativa de teste existente alterada, com justificativa:** `CashflowIT.cacheIsInvalidatedOnWrites` afirmava `PARTIAL_HISTORY` para o mercado depois de uma padaria de R$ 10 há 20 dias. Isso era o próprio R-04 (0,50/dia no lugar de 30,00/dia). O teste passa a afirmar `ESTIMATE` e 30,00. A invalidação do cache continua provada pela troca do aviso `SHORT_HISTORY` → `PARTIAL_HISTORY`.
+  - Frontend: os textos de ajuda do onboarding e de Configurações passam a dizer que a estimativa vale como piso.
+  - **Revisão:** subagente `reviewer` (mesmo modelo, independente só de contexto) APROVADO COM RESSALVAS. Tratadas: registro no PRD, RISKS e TASKS; aviso enganoso; teste de estorno. Registrado na S7-05: aviso no ramo HISTORY; viés de arredondamento herdado (R-37).
+  - **Evidência:** 06/12/2026, America/Sao_Paulo, Linux x86_64, JDK 25.0.5.1, Node 22.22.1, Docker 29.9.2. SHA `beae135`, com a árvore da S7-01 e esta correção não commitadas. `cd backend && ./mvnw verify` (21:25–21:27): 400 unidade (9 desabilitados) + 94 integração (14 desabilitados), 0 falha, 0 erro; log em `/tmp/finpulse-r04-final.log`. `cd frontend && npm test && npm run lint && npm run build` (21:19): 86 testes em 17 arquivos, lint sem aviso, build ok.
+  - **Reteste manual:** stack local em 127.0.0.1:8090 com LLM desligado, novo usuário fictício, mesmo cenário. Essenciais R$ 1.749,90 com "sua estimativa" em cada item, Saldo Livre R$ 1.154,25 conferido à mão. A stack foi derrubada depois. Limitações: sem CI; teste manual feito por automação do navegador (CDP), com capturas no scratchpad efêmero.
+  - **Outros achados do teste manual, ainda sem tratamento:**
+    - R-33: aba velha apaga gasto, reproduzido na tela;
+    - R-36: cartão sem dados aparece como R$ 0,00;
+    - conta fixa no cartão não entra em F;
+    - data de confirmação em Configurações usa o dia UTC (`AccountsSettings.tsx:122`), o que mostra amanhã entre 21h e meia-noite;
+    - resumo de Transações conta o pagamento de fatura como entrada e como saída;
+    - eixo do gráfico com rótulos repetidos;
+    - mobile com valores cortados;
+    - e-mail duplicado revela cadastro;
+    - compose expõe a 8090 em 0.0.0.0 por padrão.
+
+### Estado anterior (S7-01, mesmo dia)
+
 - **S7-01: A-INV com GO técnico, aguardando a aprovação do fundador.** A investigação foi aberta com autorização em 06/12/2026. Ela não fecha nenhum risco: todos continuam abertos. A [matriz](docs/integrity/MATRIX.md) cobre M-01 a M-15 com as colunas obrigatórias. Cada P0 tem um vermelho deliberado (R-02, R-03, R-04, R-07, R-33, R-34, R-35 e R-36); o R-01 está caracterizado como ambiguidade (M-05, D-01). A [ADR-001](docs/adr/ADR-001-modelo-temporal-do-saldo.md) propõe, para aprovação, confirmação com referência, trilha de ajustes, comandos separados e versão. D-01, D-08 e D-09 seguem para decisão.
 - **Complemento desta sessão (Claude Code):** novos ITs de efeito persistido, sobre uma base comum (`AbstractIntegrityIT`, relógio de 02/04/2026 12:00 em São Paulo):
   - R-03 / M-10 (`CrossSourceDuplicationIT`): F = 7,00 em vez de 13,50 (CSV × OFX no cartão) e 12,00 em vez de 16,00 (manual × OFX na corrente). Com uma só fonte, os controles dão os valores corretos.
@@ -280,3 +300,4 @@
 | 2026-12-06 | Codex e subagente revisor Huygens | Estabilização do teste de cache pré-Sprint 7 | GO; suíte backend 362 + 66 aprovada |
 | 2026-12-06 | Codex com subagentes, revisor Mencius | S7-01 parcial | A-INV NO-GO; matriz, evidência isolada, ADR proposta e lacunas no estado atual |
 | 2026-12-06 | Claude Code; revisor subagente `reviewer` (mesmo modelo) | S7-01: complemento de efeitos persistidos (R-03, R-34, R-35, M-01, M-04, M-07, M-13) | A-INV GO técnico com ressalvas registradas; suíte 396 + 94 verde; aguarda aprovação do fundador |
+| 2026-12-06 | Claude Code; revisor subagente `reviewer` (mesmo modelo) | Teste manual E2E + correção do R-04 (piso da estimativa, mitigação parcial) | APROVADO COM RESSALVAS tratadas; suíte 400 + 94 e frontend 86 verdes; R-04/R-38 seguem abertos |

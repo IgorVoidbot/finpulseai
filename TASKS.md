@@ -142,6 +142,7 @@ Objetivo: o Saldo Livre nunca sai otimista por defeito de dados, nunca é aprese
 
 - [ ] **S7-05** Cobertura comprovada do histórico e precisão da projeção.
   - **Dep.:** S7-03, D-07. **Risco:** R-04, R-37, R-38.
+  - **Nota (06/12/2026):** já existe a mitigação "estimativa declarada como piso" (PRD §11). A S7-05 decide se mantém ou remove o piso; os textos de ajuda do onboarding e de Configurações mudam junto. Pendente da revisão: o aviso no ramo HISTORY (30 dias ou mais) não menciona o piso; cada item mostra "sua estimativa".
   - **CA:** RF-I5 e RF-I12 atendidos; cobertura registrada por conta, fonte e intervalo (ex.: período declarado por cada extrato importado, entre `DTSTART` e `DTEND` no OFX ou declarado pelo usuário no CSV), com lacunas explícitas; lançamentos manuais esparsos **não** comprovam cobertura; cobertura insuficiente → motivo de confiança (I3/L2); M-12 e M-14 verdes (R$ 100,00 → R$ 100,00); exibição auditável conforme a D-07; a decisão de 2026-12-02 sobre arredondamento é revista no PRD §11; o motor continua puro e com as bordas do §6.2.4.
 
 - [ ] **S7-07** Obrigações vencidas, acumuladas e alteradas.

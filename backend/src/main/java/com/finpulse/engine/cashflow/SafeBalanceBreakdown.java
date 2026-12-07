@@ -49,7 +49,10 @@ public record SafeBalanceBreakdown(
         HISTORY,
         /** Entre 14 e 29 dias de histórico: média sobre os dias disponíveis. */
         PARTIAL_HISTORY,
-        /** Menos de 14 dias de histórico: estimativa mensal do onboarding / 30. */
+        /**
+         * Estimativa mensal declarada / 30: com menos de 14 dias de histórico ou, até a S7-05, quando a média do
+         * histórico (de cobertura não comprovada) fica abaixo da estimativa (R-04/R-38).
+         */
         ESTIMATE,
         /** Sem histórico suficiente e sem estimativa: projeção zero (gera aviso). */
         NO_DATA

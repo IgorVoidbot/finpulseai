@@ -158,8 +158,6 @@ public final class SafeToInvestEngine {
             basis = AverageBasis.PARTIAL_HISTORY;
             windowStart = in.historyStart();
             divisor = BigDecimal.valueOf(historyDays);
-            warnings.add(new Warning(WarningCode.PARTIAL_HISTORY,
-                    "Média de gastos calculada com " + historyDays + " dias de histórico (o ideal são 30).", null));
         } else {
             basis = AverageBasis.ESTIMATE;
             windowStart = null;
@@ -170,6 +168,7 @@ public final class SafeToInvestEngine {
         }
 
         List<EssentialItem> items = new ArrayList<>();
+        boolean estimateFloorApplied = false;
         for (TransactionCategory category : TransactionCategory.values()) {
             if (!in.essentialCategories().contains(category)) {
                 continue;
@@ -190,9 +189,28 @@ public final class SafeToInvestEngine {
             } else {
                 BigDecimal spent = spent(in.transactions(), category, windowStart, today);
                 daily = Money.normalize(spent.divide(divisor, Money.MC));
+                // R-04/R-38, mitigação até a S7-05: a cobertura do histórico não é comprovada (um extrato com uma
+                // transação antiga abre a janela sem provar que os gastos do período foram registrados). Na dúvida,
+                // menos Saldo Livre: a média do histórico nunca fica abaixo da estimativa declarada.
+                BigDecimal estimate = in.monthlyEstimates().get(category);
+                if (estimate != null) {
+                    BigDecimal estimatedDaily = Money.normalize(estimate.divide(THIRTY, Money.MC));
+                    if (estimatedDaily.compareTo(daily) > 0) {
+                        daily = estimatedDaily;
+                        itemBasis = AverageBasis.ESTIMATE;
+                        estimateFloorApplied = true;
+                    }
+                }
             }
             BigDecimal projected = Money.normalize(daily.multiply(BigDecimal.valueOf(days)));
             items.add(new EssentialItem(category, daily, days, projected, itemBasis));
+        }
+        if (basis == AverageBasis.PARTIAL_HISTORY) {
+            warnings.add(new Warning(WarningCode.PARTIAL_HISTORY,
+                    "Média de gastos calculada com " + historyDays + " dias de histórico (o ideal são 30)."
+                            + (estimateFloorApplied
+                                    ? " Onde a média ficou abaixo da sua estimativa, usamos a estimativa." : ""),
+                    null));
         }
         return items;
     }

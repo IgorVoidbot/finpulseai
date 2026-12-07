@@ -97,8 +97,10 @@ class CashflowIT extends AbstractIntegrationTest {
         assertThat((String) JsonPath.read(afterBill, "$.billsTotal")).isEqualTo("100.00");
         assertThat((String) JsonPath.read(afterBill, "$.bills[0].name")).isEqualTo("Internet");
 
-        // Lançamento manual também invalida: uma compra de 20 dias atrás cria histórico parcial (14–29 dias),
-        // e a média passa a vir dos gastos reais em vez da estimativa.
+        // Lançamento manual também invalida: uma compra de 20 dias atrás cria histórico parcial (14–29 dias), e o
+        // aviso troca de SHORT_HISTORY para PARTIAL_HISTORY. A média do mercado (10,00 em 20 dias = 0,50/dia) fica
+        // abaixo da estimativa declarada (900,00/mês = 30,00/dia), então vale o piso da estimativa (R-04/R-38).
+        // Expectativa alterada em 06/12/2026: antes afirmava basis PARTIAL_HISTORY, que era o próprio defeito R-04.
         String twentyDaysAgo = LocalDate.parse(JsonPath.read(first, "$.today")).minusDays(20).toString();
         mvc.perform(post("/api/v1/transactions").header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -107,7 +109,8 @@ class CashflowIT extends AbstractIntegrationTest {
                 .andExpect(status().isCreated());
         String afterTx = safeBalanceJson(bearer);
         assertThat((String) JsonPath.read(afterTx, "$.availableBalance")).isEqualTo("6000.00");
-        assertThat((String) JsonPath.read(afterTx, "$.essentials[0].basis")).isEqualTo("PARTIAL_HISTORY");
+        assertThat((String) JsonPath.read(afterTx, "$.essentials[0].basis")).isEqualTo("ESTIMATE");
+        assertThat((String) JsonPath.read(afterTx, "$.essentials[0].dailyAverage")).isEqualTo("30.00");
         assertThat(afterTx).contains("PARTIAL_HISTORY").doesNotContain("SHORT_HISTORY");
     }
 

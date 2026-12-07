@@ -98,7 +98,7 @@ export function ProfileSettings({ profile, onSaved }: { profile: Profile; onSave
         </div>
         <fieldset>
           <legend className="text-sm font-semibold text-slate-200">Estimativas de gastos essenciais (por mês)</legend>
-          <p className="mt-0.5 text-xs text-slate-400">Usadas até haver histórico suficiente. Deixe em branco para não usar.</p>
+          <p className="mt-0.5 text-xs text-slate-400">Usadas no início e como piso: se o histórico mostrar menos, vale a estimativa. Deixe em branco para não usar.</p>
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
             <MoneyField label="Mercado" value={groceries} onChange={setGroceries} error={errors.groceries} />
             <MoneyField label="Refeições fora / delivery" value={meals} onChange={setMeals} error={errors.meals} />

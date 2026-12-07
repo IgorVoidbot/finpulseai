@@ -199,7 +199,7 @@ export function OnboardingPage() {
         {step === 2 && (
           <>
             <p className="text-sm text-slate-300">
-              Quanto você gasta por mês com o essencial? Usamos isso até termos 14 dias de histórico.
+              Quanto você gasta por mês com o essencial? Usamos isso no início e como piso: se o histórico mostrar gastos menores, vale a sua estimativa.
             </p>
             <MoneyField label="Mercado" value={groceries} onChange={setGroceries} error={errors.groceries} autoFocus />
             <MoneyField label="Refeições fora / delivery" value={meals} onChange={setMeals} error={errors.meals} />
