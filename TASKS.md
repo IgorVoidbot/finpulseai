@@ -124,7 +124,7 @@ Objetivo: o Saldo Livre nunca sai otimista por defeito de dados, nunca é aprese
   - **Dep.:** A-INV, ADR-001 aprovada, D-01. **Risco:** R-01, R-08.
   - **CA:** RF-I1, RF-I2 e RF-I8 atendidos; `Account` passa a usar o `Clock` injetável em vez de `Instant.now()`; saldo legado migrado como `LEGACY_UNKNOWN`, sem confiança inventada; M-05 e M-06 verdes; lock e ordem de lock da S6-03 preservados; `UserDeletionIT` cobre a nova tabela; devolver `balanceAdjusted` no `POST /transactions` (item do backlog).
 
-- [x] **S7-12** *(novo)* Atualização de conta sem sobrescrever o saldo. *(Claude Code, 06/12/2026; D-08 adotada como proposta na ADR-001; evidência no PROGRESS.)*
+- [~] **S7-12** *(novo)* Atualização de conta sem sobrescrever o saldo. *(Claude Code, 06/12/2026; D-08 adotada como proposta na ADR-001; evidência no PROGRESS.)* **Reaberta em 08/12/2026:** revisão do Codex CLI REPROVADA (onboarding confirma saldo antigo com versão nova; renomear cartão restaura vencimento antigo; `balance` aceita número JSON). Ver PROGRESS.
   - **Dep.:** A-INV, decisão da D-08 na ADR-001; pode andar junto com a S7-02. **Risco:** R-33.
   - **CA:** alterar nome ou ciclo do cartão não modifica o saldo nem a data de confirmação; confirmar saldo é uma operação explícita; atualização sobre versão velha não sobrescreve eventos posteriores (409 ou equivalente); duas abas concorrentes não perdem valor; o onboarding (S6-02) e a tela de Configurações foram ajustados ao novo contrato; M-07 verde; o teste de caracterização do comportamento anterior continua registrado.
 

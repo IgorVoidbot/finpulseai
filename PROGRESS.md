@@ -4,6 +4,33 @@
 
 ## Estado atual
 
+- **Revisão independente por outro modelo (Codex CLI) dos 16 commits não enviados (`beebdd0` a `e283353`), 08/12/2026. Veredito do conjunto: REPROVADO.** Revisor: Codex CLI (outro modelo). Registro feito pelo Claude Code. A revisão foi colada pelo fundador e não foi reexecutada aqui.
+  - **Pareceres:**
+    - A-INV/S7-01 REPROVADO: faltam o ajuste posterior ao OFX no M-01 e a prova de inclusão do ajuste no controle M-03;
+    - ADR-001 APROVADO COM RESSALVAS: a resposta de inclusão precisa referenciar a confirmação vista, e a versão precisa corresponder ao saldo visto;
+    - S7-12 REPROVADO;
+    - conjunto dos commits REPROVADO.
+  - **Defeitos confirmados pelo revisor** (ordem de gravidade):
+    1. CRÍTICO, R-33: o onboarding lê `version` só no envio final e confirma o saldo digitado antes com ela. Um gasto de R$ 100 em outra aba é apagado com HTTP 200. O mesmo acontece no retry do onboarding. O teste `OnboardingFlow.test.tsx` aceita qualquer PUT em `/accounts/`.
+    2. CRÍTICO, R-36: com cada cartão tendo uma compra recente qualquer, o motor desliga `includeCardBills`, e a conta fixa no cartão sai de C. Exemplo: R$ 1.000, assinatura de R$ 100 no cartão, nenhuma compra → livre R$ 900; com uma compra de R$ 1 → livre R$ 999 (`SafeToInvestEngine.java:117`; `SafeToInvestEngineTest.java:445` exige a retirada).
+    3. ALTO, R-33/RF-I9: renomear o cartão reenvia `dueDay` e restaura um vencimento alterado em outra aba (`AccountsSettings.tsx:70`, `AccountService.java:54`).
+    4. ALTO, R-02: M-01 e M-03 não separam ordenação temporal de inclusão financeira. Faltam controles pareados com o mesmo gasto identificável.
+    5. ALTO, PRD §6.2: `PUT /accounts/{id}/balance` aceita `balance` como número JSON (`AccountDtos.java:56`).
+    6. MÉDIO, R-03/R-04/R-34/R-38: vermelhos deliberados que aceitariam uma correção errada (M-08 USD e arquivo múltiplo, contagens fixas no M-10, rótulo HISTORY no M-12).
+    7. MÉDIO, R-04/R-37: o piso fica R$ 0,10 abaixo da estimativa (100 ÷ 30 arredondado antes de multiplicar; D-07).
+    8. MÉDIO: com `GET /accounts` falhando, o resumo de Transações volta a contar o pagamento de fatura como entrada e saída (`TransactionsPage.tsx:53`).
+    9. MÉDIO, R-40: o checklist do G1 (S7-11) não cita o R-40, e perfis existentes com o dia do vale não são tratados.
+  - **Suspeita para a S7-02:** uma resposta de inclusão dada sobre a confirmação A pode ser reaproveitada sobre a confirmação B (R-01/R-02, ADR-001).
+  - **Ressalvas documentais:** a matriz aponta `beae135` em vez de `363f42b`; M-02/M-03 citam o comando I em vez do I2; a D-08 aparece como não decidida no PRD §0.7 e como adotada no §11; a ordem de migrations do TASKS.md põe a S7-02 antes da V3, que já existe.
+  - **Conferência pelo Claude Code:** os achados 1 e 2 foram conferidos por leitura do código (`OnboardingPage.submit` e `SafeToInvestEngine`, `cardBillsUncovered`) e procedem. Os demais ainda não foram conferidos.
+  - **Evidência do revisor** (relato, não executada nesta sessão): 08/12/2026, HEAD `e283353`, árvore limpa, JDK 25.0.5.1, Node 22.22.1, Docker 29.9.2, PostgreSQL 17.12.
+    - `./mvnw verify`: 406 unidade (8 desabilitados) + 100 integração (12 desabilitados), 0 falha;
+    - frontend: 112/112, lint e build ok;
+    - em `363f42b`: 396 + 94 verdes;
+    - vermelhos ativados: 27 falhas em `363f42b`, 24 no HEAD (as 3 de M-07 passaram a passar).
+  - **Efeito nos documentos:** R-33 reaberto no `RISKS.md`; S7-12 volta a `[~]`; S7-01 continua `[~]`, com o A-INV reprovado.
+  - **Próximo passo:** o fundador escolhe a ordem de correção (proposta: achados 1 e 2, depois 3 e 5, e então 4 e 6 com o complemento do A-INV) e decide D-01, D-08 e D-09 antes da S7-02. Não enviar os commits antes disso.
+
 - **Vale + salário (R-40), pedido do fundador em 08/12/2026 ("Pode fazer o item 1 e registrar o 2"). GO técnico; commit por tarefa.**
   - **Achado:** o perfil aceita um só dia de pagamento, e o motor usa esse dia como fim do horizonte. Informar o dia do vale deixa de fora as obrigações até o pagamento principal, e o Saldo Livre sai otimista. Registrado como **R-40 (P0)**.
   - **Item 1, mitigação parcial:** texto de ajuda nos campos "Dia do pagamento" e "Salário líquido mensal", no cadastro inicial (`OnboardingPage.tsx`) e em Configurações (`ProfileSettings.tsx`): informar o dia do pagamento principal e somar o vale e o restante no salário.
@@ -461,3 +488,4 @@
 | 2026-12-08 | Claude Code; decisão do fundador | 8º erro do teste manual: e-mail duplicado revela cadastro | Só documental: R-14 detalhado e CA da S8-04 cobre o cadastro; R-14 segue aberto |
 | 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo) | 9º erro do teste manual: compose publica o frontend só em 127.0.0.1 por padrão | APROVADO COM RESSALVAS, todas tratadas; verificado por `docker compose config` |
 | 2026-12-08 | Claude Code; sem revisão (só texto) | R-40: orientação para quem recebe vale + registro no backlog | GO; frontend 112 verdes; R-40 (P0) aberto com mitigação parcial |
+| 2026-12-08 | Codex CLI (outro modelo); registro pelo Claude Code | Revisão independente dos 16 commits não enviados (A-INV, ADR-001, S7-12) | REPROVADO: 2 críticos (onboarding apaga gasto; conta fixa no cartão sai de C), 3 altos, 4 médios; R-33 reaberto; ADR-001 aprovada com ressalvas |
