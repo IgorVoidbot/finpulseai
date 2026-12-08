@@ -127,6 +127,19 @@ public final class CardInvoiceCalculator {
         return invoices;
     }
 
+    /**
+     * Vencimento da fatura em que cai uma compra feita em {@code purchase}, pelo mesmo modelo de ciclo de
+     * {@link #invoicesInCycle}: compra no dia do fechamento vai para a fatura seguinte.
+     */
+    static LocalDate invoiceDueFor(CardAccount card, LocalDate purchase) {
+        YearMonth month = YearMonth.from(purchase);
+        YearMonth closingMonth = purchase.isBefore(BankingCalendar.clampToMonth(month, card.closingDay()))
+                ? month : month.plusMonths(1);
+        return card.dueDay() > card.closingDay()
+                ? BankingCalendar.clampToMonth(closingMonth, card.dueDay())
+                : BankingCalendar.clampToMonth(closingMonth.plusMonths(1), card.dueDay());
+    }
+
     private static List<Payment> payments(CardAccount card, boolean singleCard, List<Tx> cardTxs,
             List<Tx> allTxs, LocalDate today) {
         List<Payment> cardSide = cardTxs.stream()

@@ -442,8 +442,13 @@ class SafeToInvestEngineTest {
 
         s.txs.add(cardSpend("2026-02-09", "10.00", TransactionCategory.SHOPPING, "LOJA")); // 30 dias: dentro
         SafeBalanceBreakdown covered = run(s);
-        assertThat(covered.billsTotal()).isEqualByComparingTo("0.00");
         assertThat(codes(covered)).doesNotContain(WarningCode.CARD_WITHOUT_RECENT_DATA);
+        // Expectativa alterada em 08/12/2026 (revisão Codex, achado 2): antes exigia C = 0,00, ou seja, uma compra
+        // qualquer tirava a Netflix de C. Ter dados no cartão não prova que a Netflix está na fatura; ela só sai de C
+        // com uma compra que a comprove.
+        assertThat(covered.billsTotal()).isEqualByComparingTo("39.90");
+        s.txs.add(cardSpend("2026-02-15", "39.90", TransactionCategory.BILLS, "NETFLIX COM"));
+        assertThat(run(s).billsTotal()).isEqualByComparingTo("0.00");
     }
 
     @Test
@@ -460,6 +465,97 @@ class SafeToInvestEngineTest {
         assertThat(b.billsTotal()).isEqualByComparingTo("39.90");
         assertThat(b.warnings()).filteredOn(w -> w.code() == WarningCode.CARD_WITHOUT_RECENT_DATA).singleElement()
                 .satisfies(w -> assertThat(w.message()).contains("\"Cartão B\""));
+    }
+
+    // ---------- conta fixa no cartão só sai de C com compra que a comprove (revisão Codex, achado 2, R-36) ----------
+
+    @Test
+    void unrelatedCardPurchaseDoesNotRemoveCardBill() {
+        // Par do revisor: R$ 1.000, margem zero, assinatura de R$ 100 no cartão (fechamento 3, vencimento 10).
+        // A cobrança de 15/02 cai na fatura que vence em 10/03, dentro do ciclo [05/03, 02/04]. Sem compras: C = 100,
+        // livre 900. Uma compra de R$ 1 sem relação com a assinatura não prova que ela está na fatura: C continua
+        // 100 e F = 1 → livre 1000 − 100 − 1 = 899 (antes: C = 0, livre 999).
+        Scenario s = new Scenario();
+        s.balance = new BigDecimal("1000.00");
+        s.floor = BigDecimal.ZERO;
+        s.percent = BigDecimal.ZERO;
+        s.cards.add(CARD);
+        s.bills.add(bill("Assinatura", "100.00", 15, true, "ASSINATURA"));
+        SafeBalanceBreakdown empty = run(s);
+        assertThat(empty.billsTotal()).isEqualByComparingTo("100.00");
+        assertThat(empty.safeToInvest()).isEqualByComparingTo("900.00");
+
+        s.txs.add(cardSpend("2026-03-01", "1.00", TransactionCategory.SHOPPING, "LOJA"));
+        SafeBalanceBreakdown partial = run(s);
+        assertThat(partial.invoicesTotal()).isEqualByComparingTo("1.00");
+        assertThat(partial.billsTotal()).isEqualByComparingTo("100.00");
+        assertThat(partial.bills()).singleElement().satisfies(p -> {
+            assertThat(p.dueDate()).isEqualTo(LocalDate.of(2026, 3, 10)); // vencimento da fatura
+            assertThat(p.overdue()).isFalse();
+        });
+        assertThat(partial.safeToInvest()).isEqualByComparingTo("899.00");
+    }
+
+    @Test
+    void futureCardChargeInAnInvoiceDueBeforePaydayIsACommitment() {
+        // Cartão com dados (fechamento 20, vencimento 1). A cobrança de 15/03 ainda não aconteceu (hoje 10/03), mas
+        // cai na fatura que fecha em 20/03 e vence em 01/04, antes do salário de 02/04: é compromisso do ciclo.
+        Scenario s = new Scenario();
+        s.cards.add(new CardAccount(CARD_ID, "Cartão", 20, 1));
+        s.bills.add(bill("Streaming", "50.00", 15, true, "STREAMING"));
+        s.txs.add(cardSpend("2026-03-01", "30.00", TransactionCategory.SHOPPING, "LOJA"));
+        SafeBalanceBreakdown b = run(s);
+        assertThat(b.billsTotal()).isEqualByComparingTo("50.00");
+        assertThat(b.bills()).singleElement().satisfies(p ->
+                assertThat(p.dueDate()).isEqualTo(LocalDate.of(2026, 4, 1)));
+    }
+
+    @Test
+    void cardChargeWhoseInvoiceIsOutsideTheCycleIsNotACommitment() {
+        // Fechamento 28, vencimento 4: a cobrança de 15/02 vai para a fatura que vence em 04/03 (antes do ciclo) e a
+        // de 15/03 para a que vence em 04/04 (depois do salário de 02/04). Nenhuma pesa neste ciclo, como em F.
+        Scenario s = new Scenario();
+        s.cards.add(new CardAccount(CARD_ID, "Cartão", 28, 4));
+        s.bills.add(bill("Streaming", "50.00", 15, true, "STREAMING"));
+        assertThat(run(s).billsTotal()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void purchaseInAnotherInvoiceDoesNotProveTheChargeInThisCycle() {
+        // Revisão (reviewer, bloqueador 1): salário dia 10, ciclo [10/03, 10/04], hoje 06/04. Cartão fecha 25, vence 5.
+        // A cobrança de 02/03 cai na fatura de 05/04 (no ciclo). A compra "ASSINATURA" de 02/04 é a cobrança de abril,
+        // que vai para a fatura de 05/05: não prova nada sobre a de 05/04. C continua 100 → livre 1000 − 100 = 900.
+        Scenario s = new Scenario();
+        s.today = LocalDate.of(2026, 4, 6);
+        s.payday = 10;
+        s.balance = new BigDecimal("1000.00");
+        s.floor = BigDecimal.ZERO;
+        s.percent = BigDecimal.ZERO;
+        s.cards.add(new CardAccount(CARD_ID, "Cartão", 25, 5));
+        s.bills.add(bill("Assinatura", "100.00", 2, true, "ASSINATURA"));
+        s.txs.add(cardSpend("2026-04-02", "100.00", TransactionCategory.BILLS, "ASSINATURA"));
+        SafeBalanceBreakdown b = run(s);
+        assertThat(b.invoicesTotal()).isEqualByComparingTo("0.00");
+        assertThat(b.billsTotal()).isEqualByComparingTo("100.00");
+        assertThat(b.safeToInvest()).isEqualByComparingTo("900.00");
+
+        s.txs.add(cardSpend("2026-03-02", "100.00", TransactionCategory.BILLS, "ASSINATURA")); // a da fatura de 05/04
+        SafeBalanceBreakdown proven = run(s);
+        assertThat(proven.billsTotal()).isEqualByComparingTo("0.00");
+        assertThat(proven.invoicesTotal()).isEqualByComparingTo("100.00");
+        assertThat(proven.safeToInvest()).isEqualByComparingTo("900.00");
+    }
+
+    @Test
+    void cardWarningMentionsCardBillsOnlyWhenTheyAreInC() {
+        // Sem dados no cartão, mas a cobrança cai fora do ciclo (fechamento 28, vencimento 4): o aviso não pode dizer
+        // que as contas no cartão entram como compromisso.
+        Scenario s = new Scenario();
+        s.cards.add(new CardAccount(CARD_ID, "Cartão", 28, 4));
+        s.bills.add(bill("Streaming", "50.00", 15, true, "STREAMING"));
+        SafeBalanceBreakdown b = run(s);
+        assertThat(b.warnings()).filteredOn(w -> w.code() == WarningCode.CARD_WITHOUT_RECENT_DATA).singleElement()
+                .satisfies(w -> assertThat(w.message()).doesNotContain("compromisso"));
     }
 
     @Test

@@ -4,6 +4,35 @@
 
 ## Estado atual
 
+- **Achado 2 da revisão do Codex (R-36): conta fixa no cartão só sai de C com uma compra que a comprove, pedido do fundador em 08/12/2026 ("Pode prosseguir"). GO técnico; afrouxamento aceito pelo fundador em 08/12/2026 ("Sim, aceito").**
+  - **Defeito:** qualquer compra recente em cada cartão desligava a proteção, e a conta no cartão saía de C. Exemplo: R$ 1.000, margem zero e assinatura de R$ 100 → livre 900; com uma compra de R$ 1 sem relação → 999.
+  - **Correção** (`BillReconciler.pendingOnCard`, `CardInvoiceCalculator.invoiceDueFor`, `SafeToInvestEngine`):
+    - a cobrança do mês, no dia de vencimento da conta, entra em C se cai numa fatura que vence no ciclo, pelo ciclo de algum cartão cadastrado (com vários cartões, vale o vencimento mais cedo), com o vencimento da fatura e sem marcar como vencida;
+    - ela sai de C só com uma compra num cartão cadastrado, com palavra-chave, valor ±5% e data em [cobrança − 20, hoje], e na **mesma fatura** daquele cartão;
+    - sem cartão cadastrado, segue o vencimento da própria conta;
+    - o aviso `CARD_WITHOUT_RECENT_DATA` só fala das contas no cartão quando alguma entrou em C;
+    - PRD §4.1 (linha de C) e §11 atualizados.
+  - **Testes vistos falhando antes da correção:**
+    - `SafeToInvestEngineTest`: `unrelatedCardPurchaseDoesNotRemoveCardBill` (o par do Codex), `futureCardChargeInAnInvoiceDueBeforePaydayIsACommitment`, `cardChargeWhoseInvoiceIsOutsideTheCycleIsNotACommitment`, `purchaseInAnotherInvoiceDoesNotProveTheChargeInThisCycle` e `cardWarningMentionsCardBillsOnlyWhenTheyAreInC`;
+    - `BillReconcilerTest`: `purchaseOnAnUnknownCardDoesNotProveTheCharge`.
+    - Bordas novas: vários cartões, virada de ano, uma compra só comprova uma cobrança, `invoiceDueFor` (dia do fechamento, virada de ano, fechamento 31 em fevereiro bissexto).
+  - **Expectativas existentes alteradas, com justificativa no próprio teste:**
+    - `SafeToInvestEngineTest.onlyPurchasesInTheLast30DaysCountAsCardData` exigia C = 0 depois de uma compra qualquer (o próprio defeito);
+    - `BillReconcilerTest.billsChargedOnCardAreIgnored` foi substituído, porque contas no cartão eram sempre ignoradas.
+  - **Afrouxamento deliberado:** uma cobrança cuja fatura vence fora do ciclo deixa de entrar em C, mesmo com o cartão sem dados (antes contava pelo vencimento da própria conta). É coerente com F e com o R-07, mas reduz a mitigação de 06/12.
+  - **Revisão:** subagente `reviewer` (mesmo modelo, independente só de contexto), 2 rodadas.
+    - 1ª: REPROVADO. Bloqueador: a compra de outra fatura (a cobrança do mês seguinte) comprovava a deste ciclo, e o livre subia para 1.000. Corrigido com teste visto falhando. Também corrigidos: texto do aviso, bordas sem teste, comentários, chave React duplicada no `SafeBalanceCard` com vários cartões e comentário do `billStatus.ts`.
+    - 2ª: APROVADO COM RESSALVAS. A única ressalva é o aceite do fundador para o afrouxamento. A ordem dos avisos foi conferida e não quebra nada.
+  - **Evidência:**
+    - 08/12/2026, America/Sao_Paulo, Linux x86_64, JDK 25.0.5.1, Node 22.22.1, Docker 29.9.2. Relatórios em `backend/target/surefire-reports` e `backend/target/failsafe-reports`, contados só pelos XMLs desta execução (há XMLs antigos de execuções dos vermelhos no diretório).
+    - Antes, SHA `f75056d`, árvore limpa: `cd backend && ./mvnw verify` (10:59–11:01), 406 unidade (8 desabilitados) + 100 integração (12 desabilitados), 0 falha, 0 erro.
+    - Depois, `f75056d` com esta mudança não commitada:
+      - `./mvnw verify` (11:09–11:10): 417 unidade (8 desabilitados) + 100 integração (12 desabilitados), 0 falha, 0 erro;
+      - `cd frontend && npm test && npm run lint && npm run build` (11:08): 112 testes, lint sem aviso, build ok.
+    - Limitações: sem CI; sem reteste manual na interface.
+  - **Aceite do fundador** (08/12/2026): a cobrança cuja fatura vence fora do ciclo deixa de entrar em C. **R-36 continua aberto:** o contrato de confiança é a S7-10.
+  - **Branch:** por decisão do fundador em 08/12/2026, o trabalho segue na branch `develop`; a `main` só recebe as mudanças quando os testes estiverem completos.
+
 - **Revisão independente por outro modelo (Codex CLI) dos 16 commits não enviados (`beebdd0` a `e283353`), 08/12/2026. Veredito do conjunto: REPROVADO.** Revisor: Codex CLI (outro modelo). Registro feito pelo Claude Code. A revisão foi colada pelo fundador e não foi reexecutada aqui.
   - **Pareceres:**
     - A-INV/S7-01 REPROVADO: faltam o ajuste posterior ao OFX no M-01 e a prova de inclusão do ajuste no controle M-03;
@@ -489,3 +518,4 @@
 | 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo) | 9º erro do teste manual: compose publica o frontend só em 127.0.0.1 por padrão | APROVADO COM RESSALVAS, todas tratadas; verificado por `docker compose config` |
 | 2026-12-08 | Claude Code; sem revisão (só texto) | R-40: orientação para quem recebe vale + registro no backlog | GO; frontend 112 verdes; R-40 (P0) aberto com mitigação parcial |
 | 2026-12-08 | Codex CLI (outro modelo); registro pelo Claude Code | Revisão independente dos 16 commits não enviados (A-INV, ADR-001, S7-12) | REPROVADO: 2 críticos (onboarding apaga gasto; conta fixa no cartão sai de C), 3 altos, 4 médios; R-33 reaberto; ADR-001 aprovada com ressalvas |
+| 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 2 do Codex (R-36): conta fixa no cartão só sai de C com compra na mesma fatura | REPROVADO → APROVADO COM RESSALVAS; afrouxamento aceito pelo fundador; suíte 417 + 100 e frontend 112 verdes |

@@ -89,11 +89,81 @@ class BillReconcilerTest {
         assertThat(reconciler.pending(List.of(b), List.of(onCard), CYCLE_START, NEXT_PAYDAY, today)).hasSize(1);
     }
 
+    // Expectativa alterada em 08/12/2026 (revisão Codex, achado 2): antes, contas no cartão eram sempre ignoradas
+    // ("já estão na fatura"), o que tirava de C uma obrigação sem prova de que ela estava em F. Agora elas só saem
+    // com uma compra no cartão que as comprove.
     @Test
-    void billsChargedOnCardAreIgnored() {
+    void billOnCardWithoutCardAccountFollowsItsOwnDueDate() {
         var netflix = new BillDefinition(UUID.randomUUID(), "Netflix", new BigDecimal("55.90"), 15, true, null);
         assertThat(reconciler.pending(List.of(netflix), List.of(), CYCLE_START, NEXT_PAYDAY,
-                LocalDate.of(2026, 3, 10))).isEmpty();
+                LocalDate.of(2026, 3, 10))).singleElement().satisfies(p -> {
+                    assertThat(p.dueDate()).isEqualTo(LocalDate.of(2026, 3, 15));
+                    assertThat(p.overdue()).isFalse();
+                });
+    }
+
+    @Test
+    void billOnCardLeavesOnlyWithMatchingCardPurchase() {
+        // Cartão fecha dia 3 e vence dia 10: a cobrança de 15/02 cai na fatura de 10/03 (dentro de [05/03, 02/04]);
+        // a de 15/03 cai na de 10/04, fora do ciclo.
+        var card = new CashflowModel.CardAccount(CARD, "Cartão", 3, 10);
+        var netflix = new BillDefinition(UUID.randomUUID(), "Netflix", new BigDecimal("55.90"), 15, true, "NETFLIX");
+        LocalDate today = LocalDate.of(2026, 3, 10);
+        var other = new Tx(CARD, AccountType.CREDIT_CARD, LocalDate.of(2026, 2, 15), new BigDecimal("-55.90"),
+                TransactionCategory.SHOPPING, "LOJA");
+        assertThat(reconciler.pending(List.of(netflix), List.of(other), CYCLE_START, NEXT_PAYDAY, today,
+                List.of(card))).singleElement().satisfies(p -> assertThat(p.dueDate()).isEqualTo(LocalDate.of(2026, 3, 10)));
+        var onChecking = new Tx(CHECKING, AccountType.CHECKING, LocalDate.of(2026, 2, 15), new BigDecimal("-55.90"),
+                TransactionCategory.BILLS, "NETFLIX");
+        assertThat(reconciler.pending(List.of(netflix), List.of(onChecking), CYCLE_START, NEXT_PAYDAY, today,
+                List.of(card))).hasSize(1);
+        var charged = new Tx(CARD, AccountType.CREDIT_CARD, LocalDate.of(2026, 2, 16), new BigDecimal("-55.90"),
+                TransactionCategory.BILLS, "NETFLIX COM");
+        assertThat(reconciler.pending(List.of(netflix), List.of(charged), CYCLE_START, NEXT_PAYDAY, today,
+                List.of(card))).isEmpty();
+    }
+
+    @Test
+    void severalCardsUseTheEarliestInvoiceDueInTheCycle() {
+        // Cobrança de 15/02: cartão A (fecha 3, vence 10) → fatura de 10/03; cartão B (fecha 1, vence 8) → 08/03.
+        var a = new CashflowModel.CardAccount(CARD, "A", 3, 10);
+        var b = new CashflowModel.CardAccount(UUID.randomUUID(), "B", 1, 8);
+        var bill = new BillDefinition(UUID.randomUUID(), "Netflix", new BigDecimal("39.90"), 15, true, "NETFLIX");
+        assertThat(reconciler.pending(List.of(bill), List.of(), CYCLE_START, NEXT_PAYDAY, LocalDate.of(2026, 3, 10),
+                List.of(a, b))).singleElement().satisfies(p -> assertThat(p.dueDate()).isEqualTo(LocalDate.of(2026, 3, 8)));
+    }
+
+    @Test
+    void chargeFromPreviousYearReachesInvoiceDueInJanuaryCycle() {
+        // Ciclo [05/01/2027, 05/02/2027]. Fecha 28, vence 10 do mês seguinte: a cobrança de 20/12/2026 fecha em
+        // 28/12 e vence em 10/01/2027 (no ciclo); a de 20/01 vence em 10/02 (fora).
+        var card = new CashflowModel.CardAccount(CARD, "Cartão", 28, 10);
+        var bill = new BillDefinition(UUID.randomUUID(), "Netflix", new BigDecimal("39.90"), 20, true, "NETFLIX");
+        assertThat(reconciler.pending(List.of(bill), List.of(), LocalDate.of(2027, 1, 5), LocalDate.of(2027, 2, 5),
+                LocalDate.of(2027, 1, 6), List.of(card))).singleElement()
+                .satisfies(p -> assertThat(p.dueDate()).isEqualTo(LocalDate.of(2027, 1, 10)));
+    }
+
+    @Test
+    void onePurchaseProvesOnlyOneCharge() {
+        // Duas contas iguais no mesmo cartão e dia; uma só compra comprova uma delas.
+        var card = new CashflowModel.CardAccount(CARD, "Cartão", 3, 10);
+        var one = new BillDefinition(UUID.randomUUID(), "Netflix", new BigDecimal("39.90"), 15, true, "NETFLIX");
+        var two = new BillDefinition(UUID.randomUUID(), "Netflix 2", new BigDecimal("39.90"), 15, true, "NETFLIX");
+        var charged = new Tx(CARD, AccountType.CREDIT_CARD, LocalDate.of(2026, 2, 15), new BigDecimal("-39.90"),
+                TransactionCategory.BILLS, "NETFLIX");
+        assertThat(reconciler.pending(List.of(one, two), List.of(charged), CYCLE_START, NEXT_PAYDAY,
+                LocalDate.of(2026, 3, 10), List.of(card))).hasSize(1);
+    }
+
+    @Test
+    void purchaseOnAnUnknownCardDoesNotProveTheCharge() {
+        var card = new CashflowModel.CardAccount(CARD, "Cartão", 3, 10);
+        var bill = new BillDefinition(UUID.randomUUID(), "Netflix", new BigDecimal("39.90"), 15, true, "NETFLIX");
+        var elsewhere = new Tx(UUID.randomUUID(), AccountType.CREDIT_CARD, LocalDate.of(2026, 2, 15),
+                new BigDecimal("-39.90"), TransactionCategory.BILLS, "NETFLIX");
+        assertThat(reconciler.pending(List.of(bill), List.of(elsewhere), CYCLE_START, NEXT_PAYDAY,
+                LocalDate.of(2026, 3, 10), List.of(card))).hasSize(1);
     }
 
     @Test

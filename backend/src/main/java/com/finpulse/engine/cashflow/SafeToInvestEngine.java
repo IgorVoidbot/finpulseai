@@ -20,8 +20,11 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * [INOVAÇÃO 1] Motor de Saldo Livre Real (PRD §4.1). Java puro, determinístico e sem efeitos colaterais.
@@ -30,7 +33,8 @@ import java.util.Locale;
  * SafeToInvest = max(0, S − (F + C + V + B))
  *   S = Σ saldos CHECKING
  *   F = faturas com vencimento em [início do ciclo, próximo salário] ainda não pagas
- *   C = contas fixas (fora do cartão) com vencimento no mesmo intervalo ainda não pagas
+ *   C = contas fixas com vencimento no mesmo intervalo ainda não pagas; as do cartão, pela fatura em que caem,
+ *       até haver compra no cartão que as comprove (BillReconciler)
  *   V = Σ média diária da categoria essencial × D
  *   B = max(piso, p × (F + C + V))
  *   D = dias de hoje (exclusivo) até o próximo salário efetivo (inclusivo)
@@ -104,9 +108,8 @@ public final class SafeToInvestEngine {
             }
         }
 
-        // R-36, mitigação até a S7-07/S7-10 (critério L5): cartão sem compras recentes não comprova a fatura. Sem
-        // saber em qual cartão cada conta fixa é cobrada, um cartão sem dados basta para que as contas no cartão
-        // entrem em C. Na dúvida, menos Saldo Livre (pode contar em dobro se a conta estiver num cartão com dados).
+        // R-36, mitigação até a S7-07/S7-10 (critério L5): cartão sem compras recentes não comprova a fatura (F pode
+        // estar subestimado). As contas fixas no cartão entram em C até haver compra que as comprove (BillReconciler).
         List<String> cardsWithoutData = new ArrayList<>();
         for (CardAccount card : in.cards()) {
             if (!hasRecentPurchase(card, in.transactions(), today)) {
@@ -114,22 +117,10 @@ public final class SafeToInvestEngine {
             }
         }
         boolean hasCardBills = in.bills().stream().anyMatch(b -> b.paidByCard());
-        boolean cardBillsUncovered = hasCardBills && (in.cards().isEmpty() || !cardsWithoutData.isEmpty());
-        for (String name : cardsWithoutData) {
-            warnings.add(new Warning(WarningCode.CARD_WITHOUT_RECENT_DATA,
-                    "Não há compras do cartão \"" + name + "\" nos últimos " + CARD_RECENT_DAYS
-                            + " dias: a fatura pode estar subestimada. Importe a fatura do cartão."
-                            + (hasCardBills ? " Até lá, as contas fixas no cartão entram como compromisso." : ""),
-                    null));
-        }
-        if (hasCardBills && in.cards().isEmpty()) {
-            warnings.add(new Warning(WarningCode.CARD_BILL_WITHOUT_CARD,
-                    "Há contas fixas no cartão, mas nenhum cartão cadastrado: elas entram como compromisso.", null));
-        }
 
         // C — contas fixas
         List<PendingBill> bills = billReconciler.pending(in.bills(), in.transactions(), cycleStart, nextPayday,
-                today, cardBillsUncovered);
+                today, in.cards());
         BigDecimal billsTotal = Money.ZERO;
         for (PendingBill bill : bills) {
             billsTotal = billsTotal.add(bill.amount());
@@ -138,6 +129,22 @@ public final class SafeToInvestEngine {
                         "\"" + bill.name() + "\" venceu em " + bill.dueDate().format(BR_DATE)
                                 + " e não identificamos o pagamento.", bill.amount()));
             }
+        }
+
+        // O aviso só promete que as contas no cartão entram em C quando alguma de fato entrou.
+        Set<UUID> cardBillIds = new HashSet<>();
+        in.bills().stream().filter(b -> b.paidByCard()).forEach(b -> cardBillIds.add(b.id()));
+        boolean cardBillsInC = bills.stream().anyMatch(p -> cardBillIds.contains(p.billId()));
+        for (String name : cardsWithoutData) {
+            warnings.add(new Warning(WarningCode.CARD_WITHOUT_RECENT_DATA,
+                    "Não há compras do cartão \"" + name + "\" nos últimos " + CARD_RECENT_DAYS
+                            + " dias: a fatura pode estar subestimada. Importe a fatura do cartão."
+                            + (cardBillsInC ? " As contas fixas no cartão entram como compromisso até a compra delas aparecer no cartão." : ""),
+                    null));
+        }
+        if (hasCardBills && in.cards().isEmpty()) {
+            warnings.add(new Warning(WarningCode.CARD_BILL_WITHOUT_CARD,
+                    "Há contas fixas no cartão, mas nenhum cartão cadastrado: elas entram como compromisso.", null));
         }
 
         // V — gastos variáveis essenciais

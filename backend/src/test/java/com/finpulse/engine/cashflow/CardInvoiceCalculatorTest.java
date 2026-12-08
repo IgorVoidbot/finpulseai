@@ -188,4 +188,19 @@ class CardInvoiceCalculatorTest {
                 TransactionCategory.SHOPPING, "ESTORNO");
         assertThat(run(List.of(refund), "2026-03-05", "2026-04-02", "2026-03-06")).isEmpty();
     }
+
+    @Test
+    void invoiceDueForFollowsTheClosingWindow() {
+        var sameMonth = new CardAccount(UUID.randomUUID(), "A", 3, 10);   // vence no mês do fechamento
+        assertThat(CardInvoiceCalculator.invoiceDueFor(sameMonth, LocalDate.of(2026, 3, 2))).isEqualTo(LocalDate.of(2026, 3, 10));
+        // Compra no dia do fechamento vai para a fatura seguinte.
+        assertThat(CardInvoiceCalculator.invoiceDueFor(sameMonth, LocalDate.of(2026, 3, 3))).isEqualTo(LocalDate.of(2026, 4, 10));
+        var nextMonth = new CardAccount(UUID.randomUUID(), "B", 25, 5);   // vence no mês seguinte ao fechamento
+        assertThat(CardInvoiceCalculator.invoiceDueFor(nextMonth, LocalDate.of(2026, 12, 24))).isEqualTo(LocalDate.of(2027, 1, 5));
+        assertThat(CardInvoiceCalculator.invoiceDueFor(nextMonth, LocalDate.of(2026, 12, 25))).isEqualTo(LocalDate.of(2027, 2, 5));
+        // Fechamento 31 em fevereiro de 2028 (bissexto) → 29/02; compra em 29/02 vai para a fatura que fecha em 31/03.
+        var day31 = new CardAccount(UUID.randomUUID(), "C", 31, 10);
+        assertThat(CardInvoiceCalculator.invoiceDueFor(day31, LocalDate.of(2028, 2, 28))).isEqualTo(LocalDate.of(2028, 3, 10));
+        assertThat(CardInvoiceCalculator.invoiceDueFor(day31, LocalDate.of(2028, 2, 29))).isEqualTo(LocalDate.of(2028, 4, 10));
+    }
 }

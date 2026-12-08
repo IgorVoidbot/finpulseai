@@ -98,8 +98,9 @@ export function SafeBalanceCard({ data }: { data: SafeBalanceBreakdown }) {
         <Row label="Contas fixas pendentes" value={data.billsTotal} sign="−">
           {data.bills.length > 0 ? (
             <ul className="space-y-1">
-              {data.bills.map((b) => (
-                <li key={`${b.billId}-${b.dueDate}`} className="flex justify-between gap-2">
+              {data.bills.map((b, i) => (
+                // Com vários cartões, duas cobranças da mesma conta podem cair em faturas com o mesmo vencimento.
+                <li key={`${b.billId}-${b.dueDate}-${i}`} className="flex justify-between gap-2">
                   <span className="flex flex-wrap items-center gap-1">
                     {b.name}, vence {formatShortDate(b.dueDate)}{b.overdue && <Badge tone="rose">vencida</Badge>}
                   </span>
