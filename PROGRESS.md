@@ -4,6 +4,27 @@
 
 ## Estado atual
 
+- **Achado 1 da revisão do Codex (R-33): o onboarding não sobrescreve mais um lançamento feito em outra aba, pedido do fundador em 08/12/2026 ("Pode seguir"). GO técnico; commit na `develop`.**
+  - **Defeito:** o onboarding lia a versão da corrente só no envio final e confirmava, com essa versão, o saldo digitado antes. Um gasto de R$ 100 lançado em outra aba nesse meio-tempo era apagado com HTTP 200. O mesmo acontecia na nova tentativa de um onboarding que falhou depois de criar a corrente.
+  - **Correção** (`OnboardingPage.tsx`):
+    - a versão da corrente é congelada uma única vez, ao entrar no passo do saldo (`useQuery(['accounts'])`), e revalidações do cache não a trocam;
+    - a confirmação usa essa versão: 409 ou 404 voltam ao passo do saldo com uma mensagem por motivo (mudou, encontrada, apagada);
+    - se não havia corrente e outra aba criou uma, a pessoa reconfirma, em vez de sobrescrever ou duplicar;
+    - numa nova tentativa, o que esta sessão já gravou fica guardado com a versão devolvida: só regrava se o saldo mudou.
+  - **Testes** (`OnboardingFlow.test.tsx`, fakeBackend com versão e 409/404):
+    - 4 novos, vistos falhando com o código anterior: gasto em outra aba; corrente criada em outra aba; revalidação das contas; corrente apagada;
+    - 1 novo para a regressão apontada pela revisão: saldo corrigido numa nova tentativa;
+    - 1 expectativa alterada, com justificativa no teste: a nova tentativa esperava 1 PUT de reconfirmação e agora espera 0, com o saldo preservado.
+  - **Revisão:** subagente `reviewer` (mesmo modelo, independente só de contexto), 2 rodadas.
+    - 1ª: REPROVADO. Bloqueador: a nova tentativa descartava um saldo corrigido. Importante: a versão era congelada de novo a partir do cache, ao voltar e avançar. Menores: corrente apagada deixava a tentativa presa; mensagem enganosa. Todos corrigidos com teste.
+    - 2ª: APROVADO.
+    - Menores registrados no backlog: preencher o campo com o saldo atual depois do conflito; duplicação de reserva e cartão entre tentativas (anterior a este diff).
+  - **Evidência:** 08/12/2026, America/Sao_Paulo, Linux x86_64, Node 22.22.1. SHA `c18317a` com esta mudança não commitada (só frontend).
+    - `cd frontend && npm test && npm run lint && npm run build` (11:40): 117 testes em 18 arquivos, lint sem aviso, build ok.
+    - O backend não foi tocado; a última execução foi nesta sessão, às 11:09, com o mesmo código do backend de `c18317a`: 417 + 100, 0 falha.
+    - Limitações: sem CI; sem reteste manual na interface; o fakeBackend imita o contrato da S7-12, e o 409 real está coberto pelo `AccountBalanceConfirmationIT`.
+  - **R-33 continua aberto:** faltam o vencimento do cartão restaurado ao renomear (achado 3) e `balance` aceito como número JSON (achado 5).
+
 - **Achado 2 da revisão do Codex (R-36): conta fixa no cartão só sai de C com uma compra que a comprove, pedido do fundador em 08/12/2026 ("Pode prosseguir"). GO técnico; afrouxamento aceito pelo fundador em 08/12/2026 ("Sim, aceito").**
   - **Defeito:** qualquer compra recente em cada cartão desligava a proteção, e a conta no cartão saía de C. Exemplo: R$ 1.000, margem zero e assinatura de R$ 100 → livre 900; com uma compra de R$ 1 sem relação → 999.
   - **Correção** (`BillReconciler.pendingOnCard`, `CardInvoiceCalculator.invoiceDueFor`, `SafeToInvestEngine`):
@@ -519,3 +540,4 @@
 | 2026-12-08 | Claude Code; sem revisão (só texto) | R-40: orientação para quem recebe vale + registro no backlog | GO; frontend 112 verdes; R-40 (P0) aberto com mitigação parcial |
 | 2026-12-08 | Codex CLI (outro modelo); registro pelo Claude Code | Revisão independente dos 16 commits não enviados (A-INV, ADR-001, S7-12) | REPROVADO: 2 críticos (onboarding apaga gasto; conta fixa no cartão sai de C), 3 altos, 4 médios; R-33 reaberto; ADR-001 aprovada com ressalvas |
 | 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 2 do Codex (R-36): conta fixa no cartão só sai de C com compra na mesma fatura | REPROVADO → APROVADO COM RESSALVAS; afrouxamento aceito pelo fundador; suíte 417 + 100 e frontend 112 verdes |
+| 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 1 do Codex (R-33): onboarding confirma o saldo com a versão vista | REPROVADO → APROVADO; frontend 117 verdes; R-33 segue aberto (achados 3 e 5) |

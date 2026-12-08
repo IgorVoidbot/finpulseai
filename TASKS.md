@@ -232,6 +232,8 @@ Objetivo: validar a utilidade real, dentro das conclusões admissíveis do PRD �
 
 Itens descobertos antes do reset (texto original preservado). A marca à frente diz para onde cada um foi. `→ S7-0n` = absorvido pela tarefa (feche aqui quando ela fechar). `P1`–`P3` = continua no backlog com essa prioridade.
 
+- [ ] `P3` Onboarding: depois de um conflito de saldo (409), preencher o campo com o saldo atual, para evitar que a pessoa avance sem querer com o valor antigo. Achado da revisão do achado 1 do Codex (08/12/2026).
+- [ ] `P3` Onboarding: entre tentativas, mudar o nome do cartão cria um segundo cartão, e mudar o valor da reserva é ignorado, porque a reserva já existe. Anterior à correção do R-33; achado da mesma revisão.
 - [ ] `P3` Permitir ao usuário escolher as categorias essenciais (hoje fixas em GROCERIES, MEALS, TRANSPORT e HEALTH).
 - [ ] `P3` Feriados estaduais e municipais no calendário bancário (exige a UF/cidade no perfil).
 - [ ] `→ S7-04` Reconhecer como duplicada a mesma transação importada por CSV e por OFX.

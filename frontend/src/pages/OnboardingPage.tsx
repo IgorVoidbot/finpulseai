@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { type FormEvent, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -9,9 +9,47 @@ import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { MoneyField } from '../components/ui/MoneyField';
 import { TextField } from '../components/ui/TextField';
+import { formatBRL } from '../lib/format';
 import { parseMoneyInput } from '../lib/moneyInput';
+import type { Account } from '../api/types';
 
 type Errors = Record<string, string>;
+
+/**
+ * Corrente vista quando a pessoa chegou ao passo do saldo (R-33). A confirmação usa a versão desse momento, nunca uma
+ * relida depois, para não sobrescrever um lançamento feito em outra aba nesse meio-tempo. Uma versão mais antiga só
+ * pode gerar 409 (lado seguro). `null` = não havia corrente; `'unknown'` = a lista ainda não tinha chegado;
+ * `'unset'` = ainda não congelada.
+ */
+type Declared = { id: string; version: number } | null | 'unknown' | 'unset';
+
+/** O que esta sessão já gravou na corrente: numa nova tentativa, só regrava se o saldo informado mudou. */
+type SavedChecking = { id: string; balance: string; version: number };
+
+type ChangeReason = 'changed' | 'found' | 'gone';
+
+/** A corrente não está como a pessoa a viu: ela precisa conferir o saldo de novo antes de gravar. */
+class CheckingChanged extends Error {
+  readonly current: Account | null;
+  readonly reason: ChangeReason;
+  constructor(current: Account | null, reason: ChangeReason) {
+    super('a conta corrente mudou');
+    this.current = current;
+    this.reason = reason;
+  }
+}
+
+function changeMessage(err: CheckingChanged): string {
+  const balance = err.current ? formatBRL(err.current.balance) : '';
+  switch (err.reason) {
+    case 'changed':
+      return `O saldo da conta corrente mudou enquanto você preenchia (outro lançamento foi registrado): agora está em ${balance}. Confira o saldo atual e continue.`;
+    case 'found':
+      return `Encontramos uma conta corrente com saldo de ${balance}. Confira o saldo atual e continue.`;
+    default:
+      return 'A conta corrente não foi encontrada. Confira o saldo atual e continue.';
+  }
+}
 
 const STEPS = ['Seu salário', 'Suas contas', 'Seus gastos'] as const;
 
@@ -35,6 +73,11 @@ export function OnboardingPage() {
   const [saving, setSaving] = useState(false);
   // Trava síncrona contra clique duplo: o estado `saving` só desabilita o botão na próxima renderização.
   const submitting = useRef(false);
+  // Contas lidas ao abrir a página. A versão da corrente é congelada uma única vez, ao entrar no passo do saldo, e
+  // só é reaberta depois de um conflito mostrado à pessoa: revalidações do cache não a mudam.
+  const accounts = useQuery({ queryKey: ['accounts'], queryFn: accountsApi.list });
+  const declared = useRef<Declared>('unset');
+  const saved = useRef<SavedChecking | null>(null);
 
   const [salary, setSalary] = useState('');
   const [payday, setPayday] = useState('');
@@ -78,6 +121,10 @@ export function OnboardingPage() {
     const found = validate(step);
     setErrors(found);
     if (Object.keys(found).length > 0) return;
+    if (step === 0 && declared.current === 'unset') {
+      const current = accounts.data?.find((a) => a.type === 'CHECKING');
+      declared.current = accounts.data ? (current ? { id: current.id, version: current.version } : null) : 'unknown';
+    }
     if (step < STEPS.length - 1) {
       setStep(step + 1);
     } else {
@@ -86,6 +133,41 @@ export function OnboardingPage() {
   }
 
   const optionalMoney = (t: string) => (t.trim() ? parseMoneyInput(t) : null);
+
+  /** Confirma o saldo com a versão dada; conflito ou conta apagada viram CheckingChanged. */
+  async function confirmChecking(id: string, version: number, balance: string): Promise<Account> {
+    try {
+      return await accountsApi.confirmBalance(id, { balance, expectedVersion: version });
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 409 || err.status === 404)) {
+        const now = (await accountsApi.list()).find((a) => a.id === id) ?? null;
+        throw new CheckingChanged(now, now ? 'changed' : 'gone');
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Grava o saldo da corrente sem sobrescrever lançamentos de outra aba (R-33): usa a versão vista no passo do saldo
+   * ou, numa nova tentativa, a devolvida pela gravação anterior desta sessão.
+   */
+  async function saveChecking(existing: Account[]) {
+    const balance = parseMoneyInput(checking, { allowNegative: true }) as string;
+    const done = saved.current;
+    let result: Account;
+    if (done) {
+      if (done.balance === balance) return;
+      result = await confirmChecking(done.id, done.version, balance);
+    } else if (declared.current && typeof declared.current === 'object') {
+      result = await confirmChecking(declared.current.id, declared.current.version, balance);
+    } else {
+      const current = existing.find((a) => a.type === 'CHECKING');
+      // Não havia corrente (ou não se sabia) quando a pessoa chegou ao passo do saldo, e agora há.
+      if (current) throw new CheckingChanged(current, 'found');
+      result = await accountsApi.create({ name: 'Conta corrente', type: 'CHECKING', balance });
+    }
+    saved.current = { id: result.id, balance: result.balance, version: result.version };
+  }
 
   async function submit() {
     if (submitting.current) return;
@@ -103,15 +185,8 @@ export function OnboardingPage() {
         estimateHealthMonthly: optionalMoney(health),
       });
       // Idempotente: se a pessoa já tinha contas (repetiu o onboarding ou um envio anterior falhou no meio),
-      // atualiza em vez de duplicar.
-      const checkingBalance = parseMoneyInput(checking, { allowNegative: true }) as string;
-      const currentChecking = existing.find((a) => a.type === 'CHECKING');
-      if (currentChecking) {
-        await accountsApi.confirmBalance(currentChecking.id,
-          { balance: checkingBalance, expectedVersion: currentChecking.version });
-      } else {
-        await accountsApi.create({ name: 'Conta corrente', type: 'CHECKING', balance: checkingBalance });
-      }
+      // não duplica.
+      await saveChecking(existing);
       const reserveValue = optionalMoney(reserve);
       if (reserveValue && reserveValue !== '0.00' && !existing.some((a) => a.type === 'RESERVE')) {
         await accountsApi.create({ name: 'Reserva de emergência', type: 'RESERVE', balance: reserveValue });
@@ -134,7 +209,17 @@ export function OnboardingPage() {
       }
       navigate('/', { replace: true });
     } catch (err) {
-      setSubmitError(err instanceof ApiError ? err.message : 'Não foi possível salvar. Tente novamente.');
+      if (err instanceof CheckingChanged) {
+        // Volta ao passo do saldo. A versão mostrada na mensagem passa a ser a vista: a próxima gravação a usa, e um
+        // novo lançamento até lá gera outro conflito.
+        const current = err.current;
+        declared.current = current ? { id: current.id, version: current.version } : null;
+        saved.current = null;
+        setStep(1);
+        setSubmitError(changeMessage(err));
+      } else {
+        setSubmitError(err instanceof ApiError ? err.message : 'Não foi possível salvar. Tente novamente.');
+      }
       submitting.current = false;
       setSaving(false);
     }
