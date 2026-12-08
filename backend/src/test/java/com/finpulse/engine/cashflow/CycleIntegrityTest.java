@@ -164,13 +164,6 @@ class CycleIntegrityTest {
 
     @ParameterizedTest
     @MethodSource("unpaidInvoices")
-    void m13CurrentlyDropsOutstandingInvoices(LocalDate due, String paid, String remaining) {
-        assertThat(invoicesAtRollover(due, paid, remaining)).isEmpty();
-    }
-
-    @Disabled("R-07: reproduz perda do saldo pendente de fatura antiga; habilitar na S7-07")
-    @ParameterizedTest
-    @MethodSource("unpaidInvoices")
     void m13OutstandingInvoiceSurvivesRollover(LocalDate due, String paid, String remaining) {
         assertThat(invoicesAtRollover(due, paid, remaining)).singleElement().satisfies(invoice -> {
             assertThat(invoice.dueDate()).isEqualTo(due);
@@ -179,6 +172,16 @@ class CycleIntegrityTest {
             assertThat(invoice.pending()).isEqualByComparingTo(remaining);
             assertThat(invoice.overdue()).isTrue();
         });
+    }
+
+    @Test
+    void overdueInvoiceStopsCountingAfterFullPayment() {
+        var purchase = cardTx(LocalDate.of(2025, 7, 5), "-100.00", SHOPPING);
+        var partial = cardTx(LocalDate.of(2025, 7, 20), "40.00", CREDIT_CARD_PAYMENT);
+        var finalPayment = cardTx(JANUARY_PAYDAY, "60.00", CREDIT_CARD_PAYMENT);
+        var calculator = new CardInvoiceCalculator();
+        assertThat(calculator.invoicesInCycle(List.of(CARD), List.of(purchase, partial, finalPayment),
+                JANUARY_PAYDAY, FEBRUARY_PAYDAY, JANUARY_PAYDAY)).isEmpty();
     }
 
     private static SafeBalanceBreakdown thirtyDayProjection() {

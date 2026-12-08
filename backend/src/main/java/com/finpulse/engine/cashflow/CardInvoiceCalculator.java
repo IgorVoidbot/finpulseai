@@ -12,6 +12,8 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 
 /**
@@ -28,15 +30,12 @@ import java.util.UUID;
  *       nenhum, e o usuário tiver um único cartão, usa as saídas {@code CREDIT_CARD_PAYMENT} das contas não
  *       cartão. Nunca soma as duas fontes, para não contar o mesmo pagamento duas vezes.</li>
  *   <li>Pagamentos são aplicados da fatura mais antiga para a mais nova, e só a faturas já fechadas na data do
- *       pagamento. Faturas que venceram antes do ciclo entram só para "absorver" seus pagamentos.</li>
- *   <li>Retorna as faturas com vencimento em {@code [inícioDoCiclo, próximoSalário]} e saldo pendente &gt; 0.
+ *       pagamento. Faturas de ciclos anteriores continuam contando enquanto houver saldo pendente.</li>
+ *   <li>Retorna faturas que vencem até o próximo salário e têm saldo pendente &gt; 0.
  *       Faturas vencidas e não pagas no ciclo continuam contando (conservador) e vêm marcadas.</li>
  * </ul>
  */
 public final class CardInvoiceCalculator {
-
-    /** Faturas vencidas até este número de dias antes do ciclo também entram no cálculo, como absorvedoras. */
-    static final int ABSORBER_LOOKBACK_DAYS = 40;
 
     public record CardInvoice(UUID cardId, String cardName, LocalDate closingDate, LocalDate dueDate,
             BigDecimal total, BigDecimal paid, BigDecimal pending, boolean open, boolean overdue) {
@@ -66,58 +65,51 @@ public final class CardInvoiceCalculator {
             LocalDate nextPayday, LocalDate today) {
         List<CardInvoice> result = new ArrayList<>();
         for (CardAccount card : cards) {
-            result.addAll(forCard(card, cards.size() == 1, transactions, cycleStart, nextPayday, today));
+            result.addAll(forCard(card, cards.size() == 1, transactions, nextPayday, today));
         }
         result.sort(Comparator.comparing(CardInvoice::dueDate).thenComparing(CardInvoice::cardName));
         return result;
     }
 
     private List<CardInvoice> forCard(CardAccount card, boolean singleCard, List<Tx> transactions,
-            LocalDate cycleStart, LocalDate nextPayday, LocalDate today) {
-        LocalDate earliestDue = cycleStart.minusDays(ABSORBER_LOOKBACK_DAYS);
+            LocalDate nextPayday, LocalDate today) {
         List<Tx> cardTxs = transactions.stream().filter(t -> t.accountId().equals(card.id())).toList();
-
-        List<Draft> drafts = new ArrayList<>();
-        YearMonth last = YearMonth.from(nextPayday).plusMonths(1);
-        for (YearMonth m = YearMonth.from(earliestDue).minusMonths(2); !m.isAfter(last); m = m.plusMonths(1)) {
-            LocalDate closing = BankingCalendar.clampToMonth(m, card.closingDay());
-            LocalDate previousClosing = BankingCalendar.clampToMonth(m.minusMonths(1), card.closingDay());
-            LocalDate due = card.dueDay() > card.closingDay()
-                    ? BankingCalendar.clampToMonth(m, card.dueDay())
-                    : BankingCalendar.clampToMonth(m.plusMonths(1), card.dueDay());
-            if (due.isBefore(earliestDue) || due.isAfter(nextPayday)) {
-                continue;
+        // Agrupa só meses com movimento: não percorre meses vazios nem usa uma janela que apague dívidas antigas.
+        Map<YearMonth, BigDecimal> totalsByClosingMonth = new TreeMap<>();
+        for (Tx t : cardTxs) {
+            if (t.category() != TransactionCategory.CREDIT_CARD_PAYMENT && !t.date().isAfter(today)) {
+                totalsByClosingMonth.merge(closingMonthFor(card, t.date()), t.amount(), BigDecimal::add);
             }
-            BigDecimal sum = BigDecimal.ZERO;
-            for (Tx t : cardTxs) {
-                if (t.category() != TransactionCategory.CREDIT_CARD_PAYMENT
-                        && !t.date().isBefore(previousClosing) && t.date().isBefore(closing)) {
-                    sum = sum.add(t.amount());
-                }
-            }
-            drafts.add(new Draft(closing, due, sum.negate().max(BigDecimal.ZERO)));
         }
-        drafts.sort(Comparator.comparing((Draft d) -> d.due));
+        List<Draft> drafts = new ArrayList<>();
+        totalsByClosingMonth.forEach((month, total) -> {
+            LocalDate due = dueForClosingMonth(card, month);
+            if (!due.isAfter(nextPayday) && total.signum() < 0) {
+                drafts.add(new Draft(BankingCalendar.clampToMonth(month, card.closingDay()), due, total.negate()));
+            }
+        });
 
+        int firstUnpaid = 0;
         for (Payment p : payments(card, singleCard, cardTxs, transactions, today)) {
             BigDecimal left = p.amount();
-            for (Draft d : drafts) {
-                if (left.signum() <= 0) {
+            while (left.signum() > 0 && firstUnpaid < drafts.size()) {
+                Draft d = drafts.get(firstUnpaid);
+                if (d.closing.isAfter(p.date())) {
                     break;
-                }
-                if (d.closing.isAfter(p.date()) || d.remaining().signum() == 0) {
-                    continue;
                 }
                 BigDecimal applied = left.min(d.remaining());
                 d.paid = d.paid.add(applied);
                 left = left.subtract(applied);
+                if (d.remaining().signum() == 0) {
+                    firstUnpaid++;
+                }
             }
         }
 
         List<CardInvoice> invoices = new ArrayList<>();
         for (Draft d : drafts) {
             BigDecimal pending = d.remaining();
-            if (d.due.isBefore(cycleStart) || pending.signum() == 0) {
+            if (pending.signum() == 0) {
                 continue;
             }
             invoices.add(new CardInvoice(card.id(), card.name(), d.closing, d.due, Money.normalize(d.total),
@@ -132,9 +124,15 @@ public final class CardInvoiceCalculator {
      * {@link #invoicesInCycle}: compra no dia do fechamento vai para a fatura seguinte.
      */
     static LocalDate invoiceDueFor(CardAccount card, LocalDate purchase) {
+        return dueForClosingMonth(card, closingMonthFor(card, purchase));
+    }
+
+    private static YearMonth closingMonthFor(CardAccount card, LocalDate purchase) {
         YearMonth month = YearMonth.from(purchase);
-        YearMonth closingMonth = purchase.isBefore(BankingCalendar.clampToMonth(month, card.closingDay()))
-                ? month : month.plusMonths(1);
+        return purchase.isBefore(BankingCalendar.clampToMonth(month, card.closingDay())) ? month : month.plusMonths(1);
+    }
+
+    private static LocalDate dueForClosingMonth(CardAccount card, YearMonth closingMonth) {
         return card.dueDay() > card.closingDay()
                 ? BankingCalendar.clampToMonth(closingMonth, card.dueDay())
                 : BankingCalendar.clampToMonth(closingMonth.plusMonths(1), card.dueDay());

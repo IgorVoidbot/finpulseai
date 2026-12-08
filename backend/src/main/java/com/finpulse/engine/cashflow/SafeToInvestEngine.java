@@ -65,6 +65,11 @@ public final class SafeToInvestEngine {
     }
 
     public SafeBalanceBreakdown calculate(SafeToInvestInput in) {
+        return calculate(in, in.transactions());
+    }
+
+    /** Usa histórico integral só nas faturas; médias e reconciliação mantêm a janela do snapshot. */
+    public SafeBalanceBreakdown calculate(SafeToInvestInput in, List<Tx> invoiceTransactions) {
         LocalDate today = in.today();
         LocalDate nextPayday = calendar.nextPayday(today, in.payday());
         LocalDate cycleStart = calendar.previousPayday(today, in.payday());
@@ -90,7 +95,7 @@ public final class SafeToInvestEngine {
         }
 
         // F — faturas
-        List<CardInvoice> invoices = invoiceCalculator.invoicesInCycle(in.cards(), in.transactions(), cycleStart,
+        List<CardInvoice> invoices = invoiceCalculator.invoicesInCycle(in.cards(), invoiceTransactions, cycleStart,
                 nextPayday, today);
         BigDecimal invoicesTotal = Money.ZERO;
         for (CardInvoice inv : invoices) {

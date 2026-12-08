@@ -61,8 +61,10 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @Service
 public class CashflowService {
 
-    /** Janela de transações carregada: cobre médias de 30 dias e as faturas absorvedoras do cartão. */
+    /** Janela de transações recentes para médias e reconciliação; faturas têm histórico próprio. */
     static final int TRANSACTION_WINDOW_DAYS = 150;
+
+    private record Snapshot(SafeToInvestInput input, List<Tx> invoiceTransactions) { }
 
     private record Cached(LocalDate day, SafeBalanceBreakdown value) {
     }
@@ -99,7 +101,8 @@ public class CashflowService {
             return cached.value();
         }
         long generationBefore = generation(userId).get();
-        SafeBalanceBreakdown result = engine.calculate(snapshot(userId, today));
+        Snapshot snapshot = snapshot(userId, today);
+        SafeBalanceBreakdown result = engine.calculate(snapshot.input(), snapshot.invoiceTransactions());
         Cached fresh = new Cached(today, result);
         cache.asMap().compute(userId, (id, current) -> {
             // Sem geração = usuário apagado durante a leitura: não regrava nada para ele.
@@ -139,7 +142,7 @@ public class CashflowService {
         return generations.computeIfAbsent(userId, id -> new AtomicLong());
     }
 
-    private SafeToInvestInput snapshot(UUID userId, LocalDate today) {
+    private Snapshot snapshot(UUID userId, LocalDate today) {
         FinancialProfile profile = profiles.findById(userId)
                 .orElseThrow(() -> new NotFoundException("Perfil não encontrado."));
         if (profile.getPayday() == null) {
@@ -164,17 +167,22 @@ public class CashflowService {
                 .map(b -> new BillDefinition(b.getId(), b.getName(), b.getAmount(), b.getDueDay(),
                         b.getPaymentMethod() == PaymentMethod.CREDIT_CARD, b.getMatchKeyword()))
                 .toList();
-        List<Tx> txs = transactions
-                .findAllByUserIdAndOccurredOnBetween(userId, today.minusDays(TRANSACTION_WINDOW_DAYS), today)
-                .stream()
+        LocalDate recentFrom = today.minusDays(TRANSACTION_WINDOW_DAYS);
+        var rows = cards.isEmpty()
+                ? transactions.findAllByUserIdAndOccurredOnBetween(userId, recentFrom, today)
+                : transactions.findCashflowWithInvoiceHistory(userId, recentFrom, today,
+                        cards.stream().map(CardAccount::id).toList(), TransactionCategory.CREDIT_CARD_PAYMENT);
+        List<Tx> txs = rows.stream()
                 .filter(t -> typeById.containsKey(t.getAccountId()))
                 .map(t -> new Tx(t.getAccountId(), typeById.get(t.getAccountId()), t.getOccurredOn(), t.getAmount(),
                         t.getCategory(), t.getNormalizedDescription()))
                 .toList();
 
-        return new SafeToInvestInput(today, profile.getPayday(), checking, cards, billDefs, txs,
+        List<Tx> recent = txs.stream().filter(t -> !t.date().isBefore(recentFrom)).toList();
+        var input = new SafeToInvestInput(today, profile.getPayday(), checking, cards, billDefs, recent,
                 transactions.findEarliestOccurredOn(userId).orElse(null), estimates(profile),
                 essentialCategories(), profile.getSafetyFloor(), profile.getSafetyPercent());
+        return new Snapshot(input, txs);
     }
 
     private static Map<TransactionCategory, BigDecimal> estimates(FinancialProfile p) {

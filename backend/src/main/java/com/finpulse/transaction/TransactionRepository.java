@@ -19,6 +19,15 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
 
     List<Transaction> findAllByUserIdAndOccurredOnBetween(UUID userId, LocalDate from, LocalDate to);
 
+    @Query("""
+            select t from Transaction t
+             where t.userId = :userId and t.occurredOn <= :today
+               and (t.occurredOn >= :recentFrom or t.accountId in :cardIds or t.category = :paymentCategory)
+            """)
+    List<Transaction> findCashflowWithInvoiceHistory(@Param("userId") UUID userId,
+            @Param("recentFrom") LocalDate recentFrom, @Param("today") LocalDate today,
+            @Param("cardIds") Collection<UUID> cardIds, @Param("paymentCategory") TransactionCategory paymentCategory);
+
     @Query("select min(t.occurredOn) from Transaction t where t.userId = :userId")
     Optional<LocalDate> findEarliestOccurredOn(@Param("userId") UUID userId);
 
