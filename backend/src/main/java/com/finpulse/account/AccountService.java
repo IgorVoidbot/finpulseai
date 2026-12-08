@@ -48,10 +48,19 @@ public class AccountService {
     public AccountResponse update(UUID userId, UUID accountId, UpdateAccountRequest req) {
         // Lock: o UPDATE grava a linha inteira; sem ele, um ajuste concorrente (lançamento, aporte, OFX) se perde.
         Account account = lockOwned(userId, accountId);
-        validateCardDays(account.getType(), req.closingDay(), req.dueDay());
-        // Só metadados: saldo e data de confirmação ficam intactos (S7-12, R-33).
-        account.rename(req.name().trim());
-        account.updateCardCycle(toShort(req.closingDay()), toShort(req.dueDay()));
+        boolean isCard = account.getType() == AccountType.CREDIT_CARD;
+        if (!isCard && (req.closingDay() != null || req.dueDay() != null)) {
+            throw new BusinessRuleException("Dia de fechamento e vencimento só se aplicam a cartão de crédito.");
+        }
+        // Só metadados: saldo e data de confirmação ficam intactos (S7-12, R-33). Campo omitido fica como está, para
+        // que uma edição não desfaça outra feita em outra aba (R-33, RF-I9).
+        if (req.name() != null) {
+            account.rename(req.name().trim());
+        }
+        if (isCard) {
+            account.updateCardCycle(req.closingDay() != null ? toShort(req.closingDay()) : account.getClosingDay(),
+                    req.dueDay() != null ? toShort(req.dueDay()) : account.getDueDay());
+        }
         accounts.flush(); // a resposta leva a versão já incrementada
         events.publishEvent(new FinancialDataChanged(userId));
         return AccountResponse.from(account);

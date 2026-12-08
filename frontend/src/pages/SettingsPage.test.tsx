@@ -122,6 +122,72 @@ describe('SettingsPage — editar conta (S7-12, R-33)', () => {
     expect(calls).toEqual([{ key: 'metadata', body: { name: 'Conta Principal' } }]);
   });
 
+  it('cartão: renomear não reenvia o ciclo, e mudar o vencimento envia só o vencimento', async () => {
+    // Achado 3 da revisão do Codex (R-33, RF-I9): reenviar dueDay=12 desfazia um vencimento mudado para 5 em outra aba.
+    const card: Account = { id: 'card-1', name: 'Cartão', type: 'CREDIT_CARD', balance: '0.00',
+      balanceUpdatedAt: '2026-12-06T12:00:00Z', closingDay: 3, dueDay: 12, version: 2 };
+    const bodies: unknown[] = [];
+    stubApi({ ...baseRoutes, 'GET /api/v1/accounts': { body: [card] },
+      'PUT /api/v1/accounts/card-1': (init) => {
+        bodies.push(JSON.parse(init.body as string));
+        return { body: { ...card, version: card.version + 1 } };
+      },
+    });
+    setup();
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar Cartão' }));
+    let dialog = screen.getByRole('dialog', { name: 'Editar conta' });
+    await userEvent.clear(within(dialog).getByLabelText('Nome'));
+    await userEvent.type(within(dialog).getByLabelText('Nome'), 'Cartão Roxo');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Conta atualizada.')).toBeInTheDocument();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar Cartão' }));
+    dialog = screen.getByRole('dialog', { name: 'Editar conta' });
+    await userEvent.clear(within(dialog).getByLabelText('Dia do vencimento'));
+    await userEvent.type(within(dialog).getByLabelText('Dia do vencimento'), '5');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+    await vi.waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies).toEqual([{ name: 'Cartão Roxo' }, { dueDay: 5 }]);
+  });
+
+  it('cartão: depois de um 409, a nova tentativa não reenvia o vencimento que outra aba mudou', async () => {
+    // Revisão do achado 3: o 409 relia a conta e trocava o ciclo na base de comparação, mas o campo seguia com 12. A
+    // nova tentativa via uma "mudança" que a pessoa não fez e enviava dueDay=12, desfazendo o 5 da outra aba.
+    let current: Account = { id: 'card-1', name: 'Cartão', type: 'CREDIT_CARD', balance: '0.00',
+      balanceUpdatedAt: '2026-12-06T12:00:00Z', closingDay: 3, dueDay: 12, version: 2 };
+    const opened = current;
+    const metadata: unknown[] = [];
+    const confirms: unknown[] = [];
+    stubApi({ ...baseRoutes, 'GET /api/v1/accounts': () => ({ body: [current] }),
+      'PUT /api/v1/accounts/card-1/balance': (init) => {
+        const body = JSON.parse(init.body as string) as { balance: string; expectedVersion: number };
+        confirms.push(body);
+        if (body.expectedVersion !== current.version) {
+          return { status: 409, body: { detail: 'Esta conta foi alterada desde que você abriu a tela.' } };
+        }
+        current = { ...current, balance: body.balance, version: current.version + 1 };
+        return { body: current };
+      },
+      'PUT /api/v1/accounts/card-1': (init) => {
+        metadata.push(JSON.parse(init.body as string));
+        return { body: current };
+      },
+    });
+    setup();
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar Cartão' }));
+    const dialog = screen.getByRole('dialog', { name: 'Editar conta' });
+    current = { ...opened, dueDay: 5, version: 3 }; // outra aba mudou o vencimento
+    await userEvent.clear(within(dialog).getByLabelText('Saldo da fatura'));
+    await userEvent.type(within(dialog).getByLabelText('Saldo da fatura'), '450');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('alterada');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Conta atualizada.')).toBeInTheDocument();
+    expect(confirms).toEqual([{ balance: '450.00', expectedVersion: 2 }, { balance: '450.00', expectedVersion: 3 }]);
+    expect(metadata).toEqual([]);
+    expect(current.dueDay).toBe(5);
+  });
+
   it('409: mostra o motivo e o saldo registrado, mantém o valor digitado e a nova tentativa usa a versão relida', async () => {
     let current = checking;
     const sent: unknown[] = [];

@@ -141,6 +141,56 @@ class AccountBalanceConfirmationIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void renamingACardKeepsACycleChangedInAnotherTab() throws Exception {
+        // Achado 3 da revisão do Codex (R-33, RF-I9): com o formulário aberto no vencimento 12, outra aba muda para 5;
+        // a primeira só renomeia. Antes, o cliente reenviava dueDay=12 e o servidor gravava 12. Agora a edição envia
+        // só os campos alterados, e o que não veio fica como está.
+        String bearer = registerUser();
+        String card = createAccount(bearer, json("{'name':'Cartão','type':'CREDIT_CARD','closingDay':3,'dueDay':12}"));
+        Snapshot before = read(bearer, card);
+        mvc.perform(put("/api/v1/accounts/" + card).header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content(json("{'dueDay':5}")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Cartão"))
+                .andExpect(jsonPath("$.closingDay").value(3))
+                .andExpect(jsonPath("$.dueDay").value(5));
+        mvc.perform(put("/api/v1/accounts/" + card).header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content(json("{'name':'Cartão Roxo'}")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Cartão Roxo"))
+                .andExpect(jsonPath("$.closingDay").value(3))
+                .andExpect(jsonPath("$.dueDay").value(5));
+        Snapshot after = read(bearer, card);
+        assertThat(after.balance()).isEqualTo(before.balance());
+        assertThat(after.confirmedAt()).isEqualTo(before.confirmedAt());
+
+        // Edição parcial na conta de outra pessoa: 404, e nada muda.
+        String intruder = registerUser();
+        mvc.perform(put("/api/v1/accounts/" + card).header(HttpHeaders.AUTHORIZATION, intruder)
+                        .contentType(MediaType.APPLICATION_JSON).content(json("{'name':'Invadido'}")))
+                .andExpect(status().isNotFound());
+        assertThat(read(bearer, card)).isEqualTo(after);
+    }
+
+    @Test
+    void partialMetadataEditStillValidates() throws Exception {
+        String bearer = registerUser();
+        String checking = createChecking(bearer);
+        String card = createAccount(bearer, json("{'name':'Cartão','type':'CREDIT_CARD','closingDay':3,'dueDay':12}"));
+        Snapshot before = read(bearer, checking);
+        mvc.perform(put("/api/v1/accounts/" + checking).header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content(json("{'name':'   '}")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/v1/accounts/" + checking).header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content(json("{'dueDay':5}")))
+                .andExpect(status().isUnprocessableEntity());
+        mvc.perform(put("/api/v1/accounts/" + card).header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content(json("{'dueDay':32}")))
+                .andExpect(status().isBadRequest());
+        assertThat(read(bearer, checking)).isEqualTo(before);
+    }
+
+    @Test
     void confirmingTheSameValueRenewsTheConfirmation() throws Exception {
         String bearer = registerUser();
         String id = createChecking(bearer);

@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Null;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -40,9 +41,14 @@ public final class AccountDtos {
      * Edição de metadados (nome e ciclo do cartão). Não altera saldo (S7-12, D-08). Um {@code balance} enviado
      * (cliente antigo) é recusado com 400 em vez de ignorado: ignorar mostraria "salvo" sem gravar o saldo que a
      * pessoa declarou. Saldo muda só por {@link ConfirmBalanceRequest}.
+     *
+     * <p>Campo omitido (ou {@code null}) fica como está: o cliente envia só o que a pessoa alterou, para que
+     * renomear não desfaça um ciclo alterado em outra aba (achado 3 da revisão do Codex, R-33, RF-I9). Em cartão,
+     * {@code null} explícito num dia equivale a omiti-lo: o ciclo não pode ser apagado. Limite conhecido: duas abas
+     * editando o mesmo campo, a última vence (R-33).
      */
     public record UpdateAccountRequest(
-            @NotBlank(message = "informe o nome da conta") @Size(max = 80) String name,
+            @Pattern(regexp = "(?s).*\\S.*", message = "informe o nome da conta") @Size(max = 80) String name,
             @Null(message = "o saldo não é alterado aqui; atualize a página e use a confirmação de saldo")
             BigDecimal balance,
             @Min(1) @Max(31) Integer closingDay,

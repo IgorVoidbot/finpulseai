@@ -234,6 +234,7 @@ Itens descobertos antes do reset (texto original preservado). A marca à frente 
 
 - [ ] `P3` Onboarding: depois de um conflito de saldo (409), preencher o campo com o saldo atual, para evitar que a pessoa avance sem querer com o valor antigo. Achado da revisão do achado 1 do Codex (08/12/2026).
 - [ ] `P3` Onboarding: entre tentativas, mudar o nome do cartão cria um segundo cartão, e mudar o valor da reserva é ignorado, porque a reserva já existe. Anterior à correção do R-33; achado da mesma revisão.
+- [ ] `P3` `PUT /accounts/{id}` sem mudança (corpo `{}` ou valores iguais) responde 200 e publica `FinancialDataChanged` à toa (invalida o cache do Saldo Livre). Publicar só se algo mudou. Achado da revisão do achado 3 do Codex (08/12/2026).
 - [ ] `P3` Permitir ao usuário escolher as categorias essenciais (hoje fixas em GROCERIES, MEALS, TRANSPORT e HEALTH).
 - [ ] `P3` Feriados estaduais e municipais no calendário bancário (exige a UF/cidade no perfil).
 - [ ] `→ S7-04` Reconhecer como duplicada a mesma transação importada por CSV e por OFX.

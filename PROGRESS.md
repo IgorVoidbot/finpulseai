@@ -4,6 +4,27 @@
 
 ## Estado atual
 
+- **Achado 3 da revisão do Codex (R-33, RF-I9): renomear o cartão não desfaz mais um ciclo alterado em outra aba, pedido do fundador em 08/12/2026 ("já pode seguir para a próxima pendência"). GO técnico; commit na `develop`.**
+  - **Defeito:** em Configurações, renomear um cartão reenviava `closingDay` e `dueDay` carregados quando o formulário abriu, e o `PUT /accounts/{id}` gravava o corpo inteiro. Um vencimento mudado de 12 para 5 em outra aba voltava para 12, o que pode tirar a fatura do horizonte e deixar o Saldo Livre otimista.
+  - **Correção:**
+    - backend: `UpdateAccountRequest` com campos opcionais, em que o omitido fica como está (nome, se vier, não pode ser em branco; `balance` continua proibido); fora de cartão, os dias dão 422;
+    - frontend (`AccountsSettings.tsx`): envia só os campos alterados;
+    - depois de um 409, a base de comparação relê só saldo e versão, e nome e ciclo continuam os que o formulário mostrou.
+  - **Testes vistos falhando antes da correção:**
+    - `AccountBalanceConfirmationIT.renamingACardKeepsACycleChangedInAnotherTab` (400 em vez de 200), que também confere saldo e confirmação intactos e o 404 para outro usuário;
+    - `partialMetadataEditStillValidates`;
+    - `SettingsPage.test.tsx`: "cartão: renomear não reenvia o ciclo…" e "cartão: depois de um 409, a nova tentativa não reenvia o vencimento…".
+    - Nenhuma expectativa existente alterada.
+  - **Revisão:** subagente `reviewer` (mesmo modelo, independente só de contexto), 2 rodadas.
+    - 1ª: APROVADO COM RESSALVAS. Importante: depois de um 409, o defeito voltava pela base relida; corrigido com teste. Menores: Javadoc do `null` e testes de isolamento e de saldo intacto, tratados.
+    - 2ª: APROVADO.
+    - Registrados: limite do R-33 (duas abas editando o mesmo campo, a última vence) e evento publicado num PUT sem mudança (backlog P3).
+  - **Evidência:** 08/12/2026, America/Sao_Paulo, Linux x86_64, JDK 25.0.5.1, Node 22.22.1, Docker 29.9.2. SHA `8eb34c1` com esta mudança não commitada.
+    - `cd backend && ./mvnw verify` (12:23–12:25): 417 unidade (8 desabilitados) + 102 integração (12 desabilitados), 0 falha, 0 erro;
+    - `cd frontend && npm test && npm run lint && npm run build` (12:25): 119 testes, lint sem aviso, build ok.
+    - Limitações: sem CI; sem reteste manual na interface.
+  - **R-33 continua aberto:** falta `balance` aceito como número JSON (achado 5).
+
 - **Achado 1 da revisão do Codex (R-33): o onboarding não sobrescreve mais um lançamento feito em outra aba, pedido do fundador em 08/12/2026 ("Pode seguir"). GO técnico; commit na `develop`.**
   - **Defeito:** o onboarding lia a versão da corrente só no envio final e confirmava, com essa versão, o saldo digitado antes. Um gasto de R$ 100 lançado em outra aba nesse meio-tempo era apagado com HTTP 200. O mesmo acontecia na nova tentativa de um onboarding que falhou depois de criar a corrente.
   - **Correção** (`OnboardingPage.tsx`):
@@ -541,3 +562,4 @@
 | 2026-12-08 | Codex CLI (outro modelo); registro pelo Claude Code | Revisão independente dos 16 commits não enviados (A-INV, ADR-001, S7-12) | REPROVADO: 2 críticos (onboarding apaga gasto; conta fixa no cartão sai de C), 3 altos, 4 médios; R-33 reaberto; ADR-001 aprovada com ressalvas |
 | 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 2 do Codex (R-36): conta fixa no cartão só sai de C com compra na mesma fatura | REPROVADO → APROVADO COM RESSALVAS; afrouxamento aceito pelo fundador; suíte 417 + 100 e frontend 112 verdes |
 | 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 1 do Codex (R-33): onboarding confirma o saldo com a versão vista | REPROVADO → APROVADO; frontend 117 verdes; R-33 segue aberto (achados 3 e 5) |
+| 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 3 do Codex (R-33): edição de conta envia só os campos alterados | APROVADO COM RESSALVAS → APROVADO; suíte 417 + 102 e frontend 119 verdes; R-33 segue aberto (achado 5) |

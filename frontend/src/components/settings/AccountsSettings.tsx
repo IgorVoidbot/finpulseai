@@ -39,9 +39,10 @@ function AccountForm({ account, onDone }: { account?: Account; onDone: (msg: str
   const [closingDay, setClosingDay] = useState(account?.closingDay ? String(account.closingDay) : '');
   const [dueDay, setDueDay] = useState(account?.dueDay ? String(account.dueDay) : '');
   const [errors, setErrors] = useState<Record<string, string>>({});
-  // Base da edição (S7-12): o estado da conta que o formulário conhece (saldo, versão e metadados). Muda depois de
-  // uma confirmação aceita (a nova tentativa não reconfirma) e depois de um 409 (relida do servidor). O campo de
-  // saldo nunca é sobrescrito pela releitura: o valor digitado é o que a pessoa declarou.
+  // Base da edição (S7-12): o estado da conta que o formulário conhece. Saldo e versão mudam depois de uma confirmação
+  // aceita (a nova tentativa não reconfirma) e depois de um 409 (relidos do servidor); nome e ciclo ficam como o
+  // formulário os mostrou, para que só o que a pessoa editou seja enviado. O campo de saldo nunca é sobrescrito pela
+  // releitura: o valor digitado é o que a pessoa declarou.
   const [base, setBase] = useState(account ? { balance: account.balance, version: account.version, name: account.name,
     closingDay: account.closingDay, dueDay: account.dueDay } : null);
   const [currentBalance, setCurrentBalance] = useState<string | null>(null);
@@ -59,15 +60,20 @@ function AccountForm({ account, onDone }: { account?: Account; onDone: (msg: str
       // Saldo e metadados são comandos separados (S7-12). Dinheiro comparado como string decimal canônica, nunca
       // como número. O saldo só é confirmado se mudou ou se a pessoa pediu para confirmar este valor.
       const balanceChanged = value !== null && value !== parseMoneyInput(base.balance, { allowNegative: true });
-      const metadataChanged = name.trim() !== base.name
-        || (isCard && (days.closingDay !== base.closingDay || days.dueDay !== base.dueDay));
+      // Só os metadados alterados vão no PUT: o que não mudou fica como está no servidor, para não desfazer uma
+      // edição feita em outra aba (achado 3 da revisão do Codex, R-33).
+      const metadata: { name?: string; closingDay?: number; dueDay?: number } = {};
+      if (name.trim() !== base.name) metadata.name = name.trim();
+      if (isCard && days.closingDay !== base.closingDay) metadata.closingDay = days.closingDay;
+      if (isCard && days.dueDay !== base.dueDay) metadata.dueDay = days.dueDay;
+      const metadataChanged = Object.keys(metadata).length > 0;
       const confirms = value !== null && (balanceChanged || confirmSame);
       if (!confirms && !metadataChanged) return 'Nada foi alterado.';
       if (confirms) {
         const saved = await accountsApi.confirmBalance(account.id, { balance: value, expectedVersion: base.version });
         setBase((b) => b && { ...b, balance: saved.balance, version: saved.version });
       }
-      if (metadataChanged) await accountsApi.update(account.id, { name: name.trim(), ...days });
+      if (metadataChanged) await accountsApi.update(account.id, metadata);
       return confirmSame && !metadataChanged ? 'Saldo confirmado.' : 'Conta atualizada.';
     },
     onSuccess: async (message) => {
@@ -81,8 +87,10 @@ function AccountForm({ account, onDone }: { account?: Account; onDone: (msg: str
         const fresh = await queryClient.fetchQuery({ queryKey: ['accounts'], queryFn: accountsApi.list, staleTime: 0 });
         const current = fresh.find((a) => a.id === account.id);
         if (current) {
-          setBase({ balance: current.balance, version: current.version, name: current.name,
-            closingDay: current.closingDay, dueDay: current.dueDay });
+          // Só saldo e versão são relidos. Nome e ciclo continuam comparados com o que o formulário mostrou ao abrir:
+          // trocá-los aqui faria a nova tentativa enviar, como "mudança", um valor antigo que a pessoa não editou e
+          // desfazer a edição da outra aba (revisão do achado 3, R-33).
+          setBase((b) => b && { ...b, balance: current.balance, version: current.version });
           setCurrentBalance(current.balance);
         }
       }
