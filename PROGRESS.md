@@ -4,6 +4,28 @@
 
 ## Estado atual
 
+- **7º erro do teste manual: valores cortados no celular, pedido pelo fundador em 08/12/2026 ("pode seguir"). GO técnico; commit por tarefa.**
+  - **Defeito**, reproduzido no Chrome headless a 360 px com valores grandes, só na tela de Transações:
+    - o resumo em 3 colunas truncava Entradas e Saídas ("R$ 38.…");
+    - nas linhas, o seletor de categoria e o valor espremiam a descrição até 8 px de largura, com uma letra por linha.
+    - Início, Contas fixas e Configurações não tinham nada cortado.
+  - **Correção** (`TransactionsPage.tsx`, só classes):
+    - no celular, o resumo vira uma lista de linhas "rótulo … valor", sem `truncate`; de `sm` em diante continua em 3 colunas;
+    - na linha de lançamento, a descrição ocupa a linha inteira no celular, com o seletor e o valor abaixo;
+    - o valor passa de `w-28` para `min-w-28 shrink-0`.
+  - **Teste:** layout não é mensurável no jsdom. A reprodução foi uma varredura por CDP que lista elementos de texto cortados (`scrollWidth > clientWidth` com overflow ou reticências) ou fora da tela.
+    - Antes: 6 ocorrências em `/transacoes` a 360 px.
+    - Depois: nenhuma em `/`, `/transacoes`, `/contas-fixas` e `/configuracoes`, a 320, 360, 390 e 1280 px.
+    - As capturas foram conferidas visualmente e ficaram no scratchpad efêmero.
+    - Nenhuma expectativa de teste alterada.
+  - **Revisão:** não feita; a mudança é só de layout (classes CSS).
+  - **Evidência:**
+    - 08/12/2026, America/Sao_Paulo, Linux x86_64, Node 22.22.1, Docker 29.9.2, Chrome headless. SHA `7de3f5c` com esta mudança não commitada.
+    - `cd frontend && npm test && npm run lint && npm run build` (02:10): 110 testes em 18 arquivos, lint sem aviso, build ok.
+    - Stack local em 127.0.0.1:8090 com o LLM desligado e um usuário fictício, excluído no fim via `DELETE /me` (204). A stack foi derrubada.
+    - Backend não foi tocado; a última execução é a desta sessão às 01:24 em `4e37bb4` (406 + 100, 0 falha).
+    - Limitações: sem CI; sem aparelho real (só emulação de viewport); o teste automatizado de layout não fica na suíte.
+
 - **6º erro do teste manual: eixo do gráfico do simulador com rótulos repetidos, pedido pelo fundador em 08/12/2026 ("pode seguir"). GO técnico; commit por tarefa.**
   - **Defeito:** o eixo Y do `CompoundSimulatorChart` usava `Math.round(v / 1000) + " mil"`. Com aportes pequenos, as marcas 0, 500, 1.000, 1.500 e 2.000 apareciam como "0 mil, 1 mil, 1 mil, 2 mil, 2 mil".
   - **Correção:** novo `formatAxisValue` em `lib/format.ts`, com notação compacta pt-BR de até 2 casas ("500", "1,5 mil", "1,25 mi"). É só o rótulo do eixo: barras, tooltip e tabela continuam com as strings do backend.
@@ -117,7 +139,7 @@
     - ~~data de confirmação em Configurações usa o dia UTC~~ (corrigido em 08/12/2026, ver acima);
     - ~~resumo de Transações conta o pagamento de fatura como entrada e como saída~~ (corrigido em 08/12/2026, ver acima);
     - ~~eixo do gráfico com rótulos repetidos~~ (corrigido em 08/12/2026, ver acima);
-    - mobile com valores cortados;
+    - ~~mobile com valores cortados~~ (corrigido em 08/12/2026, ver acima);
     - e-mail duplicado revela cadastro;
     - compose expõe a 8090 em 0.0.0.0 por padrão.
 
@@ -405,3 +427,4 @@
 | 2026-12-08 | Claude Code; sem revisão (só exibição de data) | 4º erro do teste manual: "Atualizado em" no fuso de Brasília | GO; suíte 406 + 100 e frontend 97 verdes; sem reteste na UI |
 | 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | 5º erro do teste manual: pagamento de fatura fora de Entradas e Saídas | APROVADO COM RESSALVAS → APROVADO; frontend 103 verdes; backend inalterado; sem reteste na UI |
 | 2026-12-08 | Claude Code; sem revisão (só rótulo de eixo) | 6º erro do teste manual: eixo do simulador sem rótulos repetidos | GO; frontend 110 verdes; backend inalterado; sem reteste na UI |
+| 2026-12-08 | Claude Code; sem revisão (só layout) | 7º erro do teste manual: Transações sem valores cortados no celular | GO; frontend 110 verdes; varredura CDP a 320/360/390/1280 px sem cortes |

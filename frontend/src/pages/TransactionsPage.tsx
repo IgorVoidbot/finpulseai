@@ -79,18 +79,18 @@ export function TransactionsPage() {
         <QuickActions onSaved={setToast} />
       </div>
 
-      <section aria-label="Resumo" className="grid grid-cols-3 gap-3">
+      <section aria-label="Resumo" className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
         {[
           { label: 'Transações', value: String(summary.count), tone: 'text-slate-50', testid: 'summary-count' },
           { label: 'Entradas', value: formatBRL(summary.inflows), tone: 'text-emerald-300', testid: 'summary-in' },
           { label: 'Saídas', value: formatBRL(summary.outflows), tone: 'text-rose-200', testid: 'summary-out' },
         ].map((s) => (
-          <div key={s.label} className={`${GLASS} p-3 sm:p-4`}>
+          <div key={s.label} className={`${GLASS} flex items-baseline justify-between gap-3 px-4 py-2.5 sm:block sm:p-4`}>
             <p className="text-xs text-slate-400">{s.label}</p>
-            <p data-testid={s.testid} className={`mt-1 truncate text-base font-semibold sm:text-lg tabular ${s.tone}`}>{s.value}</p>
+            <p data-testid={s.testid} className={`min-w-0 break-words text-right text-base font-semibold sm:mt-1 sm:text-left sm:text-lg tabular ${s.tone}`}>{s.value}</p>
           </div>
         ))}
-        <p className="col-span-3 -mt-1 text-xs text-slate-400">
+        <p className="text-xs text-slate-400 sm:col-span-3 sm:-mt-1">
           {searching ? 'Resultados da busca' : 'Página atual'}{filtered ? ', com os filtros aplicados' : ''}.
           {summary.billPayments > 0
             && ` ${plural(summary.billPayments, 'pagamento de fatura fica', 'pagamentos de fatura ficam')} fora de Entradas e Saídas (movimento entre suas contas); os gastos são as compras do cartão.`}
@@ -143,7 +143,7 @@ export function TransactionsPage() {
             <ul className="divide-y divide-white/[0.06]" aria-label="Lista de transações">
               {visible.map((t) => (
                 <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
                     <p className="truncate text-sm font-medium text-slate-100">{t.description}</p>
                     <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-slate-400">
                       {formatShortDate(t.occurredOn)} · {accountName(t.accountId)}
@@ -157,11 +157,11 @@ export function TransactionsPage() {
                   <select aria-label={`Categoria de ${t.description}`} value={t.category}
                     disabled={recategorize.isPending}
                     onChange={(e) => recategorize.mutate({ id: t.id, category: e.target.value as TransactionCategory })}
-                    className={`min-h-11 max-w-40 rounded-lg border bg-white/[0.03] px-2 text-xs text-slate-100 ${t.category === 'UNCATEGORIZED'
+                    className={`min-h-11 min-w-0 flex-1 rounded-lg border sm:max-w-40 sm:flex-none bg-white/[0.03] px-2 text-xs text-slate-100 ${t.category === 'UNCATEGORIZED'
                       ? 'border-amber-400/60' : 'border-white/10'}`}>
                     {ALL_CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}
                   </select>
-                  <span className={`w-28 text-right text-sm font-semibold tabular ${signOf(t.amount) < 0 ? 'text-slate-100' : 'text-emerald-300'}`}>
+                  <span className={`min-w-28 shrink-0 text-right text-sm font-semibold tabular ${signOf(t.amount) < 0 ? 'text-slate-100' : 'text-emerald-300'}`}>
                     {formatBRL(t.amount)}
                   </span>
                 </li>
