@@ -7,6 +7,7 @@ import type { Account, AccountType } from '../../api/types';
 import { formatBRL, formatShortDate } from '../../lib/format';
 import { invalidateFinancialData } from '../../lib/invalidate';
 import { parseMoneyInput, toMoneyInputText } from '../../lib/moneyInput';
+import { brazilDayOf } from '../../lib/today';
 import { Alert } from '../ui/Alert';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -161,7 +162,7 @@ export function AccountsSettings({ onSaved }: { onSaved: (msg: string) => void }
                   <p className="text-xs text-slate-400">
                     {a.type === 'CREDIT_CARD'
                       ? `Fecha dia ${a.closingDay ?? '—'}, vence dia ${a.dueDay ?? '—'}`
-                      : `Atualizado em ${formatShortDate(a.balanceUpdatedAt.slice(0, 10))}`}
+                      : `Atualizado em ${formatShortDate(brazilDayOf(a.balanceUpdatedAt))}`}
                   </p>
                 </div>
                 <span className="text-sm font-semibold text-slate-100 tabular">{formatBRL(a.balance)}</span>

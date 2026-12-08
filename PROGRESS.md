@@ -4,6 +4,17 @@
 
 ## Estado atual
 
+- **4º erro do teste manual: data de confirmação do saldo em UTC, pedido pelo fundador em 08/12/2026 ("pode seguir para o próximo erro"). GO técnico; commit por tarefa.**
+  - **Defeito:** em Configurações, "Atualizado em" usava `balanceUpdatedAt.slice(0, 10)`, ou seja, o dia em UTC. Uma confirmação entre 21h e meia-noite em Brasília aparecia com a data do dia seguinte.
+  - **Correção:** `AccountsSettings.tsx` passa a usar `brazilDayOf` (`lib/today.ts`), o mesmo critério do `QuickEntryForm` e do backend (`atZone(TimeConfig.BRAZIL)`). Nenhum outro ponto do frontend corta instantes por texto (conferido com grep).
+  - **Teste visto falhando antes da correção:** `SettingsPage.test.tsx`, "confirmação às 22h30 de 06/12 em Brasília (01h30 UTC de 07/12) mostra 06/12". O caso de controle (00h30 de 07/12 → 07/12) passa antes e depois. Nenhuma expectativa existente alterada.
+  - **Revisão:** não feita, porque a mudança é só de exibição de data, sem tocar motores, dinheiro, segurança, migrations ou IA (critério do `CLAUDE.md`).
+  - **Evidência:**
+    - 08/12/2026, America/Sao_Paulo, Linux x86_64, JDK 25.0.5.1, Node 22.22.1, Docker 29.9.2. SHA `4e37bb4`; o backend rodou com a árvore limpa, e o frontend com esta mudança não commitada.
+    - `cd backend && ./mvnw verify` (01:24–01:27): 406 unidade (8 desabilitados) + 100 integração (12 desabilitados), 0 falha, 0 erro. Log em `/tmp/claude-1000/s/178972550149/scratchpad/verify-before.log` (efêmero).
+    - `cd frontend && npm test && npm run lint && npm run build` (01:25): 97 testes em 17 arquivos, lint sem aviso, build ok.
+    - Limitações: sem CI; sem reteste manual na interface.
+
 - **R-36, mitigação parcial ("cartão sem dados"), 3º erro do teste manual, pedida pelo fundador em 06/12/2026 ("pode seguir para o próximo erro"). GO técnico; commit por tarefa.**
   - **Defeito:** um cartão sem lançamentos aparecia como "Faturas do cartão: −R$ 0,00", e a conta fixa no cartão (streaming, R$ 39,90) sumia do cálculo, porque o `BillReconciler` supõe que ela já está na fatura.
   - **Correção provisória**, no espírito do piso do R-04, até a S7-10 (critério L5) e sujeita à D-04:
@@ -81,7 +92,7 @@
   - **Evidência:** 06/12/2026, America/Sao_Paulo, Linux x86_64, JDK 25.0.5.1, Node 22.22.1, Docker 29.9.2. SHA `beae135`, com a árvore da S7-01 e esta correção não commitadas. `cd backend && ./mvnw verify` (21:25–21:27): 400 unidade (9 desabilitados) + 94 integração (14 desabilitados), 0 falha, 0 erro; log em `/tmp/finpulse-r04-final.log`. `cd frontend && npm test && npm run lint && npm run build` (21:19): 86 testes em 17 arquivos, lint sem aviso, build ok.
   - **Reteste manual:** stack local em 127.0.0.1:8090 com LLM desligado, novo usuário fictício, mesmo cenário. Essenciais R$ 1.749,90 com "sua estimativa" em cada item, Saldo Livre R$ 1.154,25 conferido à mão. A stack foi derrubada depois. Limitações: sem CI; teste manual feito por automação do navegador (CDP), com capturas no scratchpad efêmero.
   - **Outros achados do teste manual, ainda sem tratamento:**
-    - data de confirmação em Configurações usa o dia UTC (`AccountsSettings.tsx:122`), o que mostra amanhã entre 21h e meia-noite;
+    - ~~data de confirmação em Configurações usa o dia UTC~~ (corrigido em 08/12/2026, ver acima);
     - resumo de Transações conta o pagamento de fatura como entrada e como saída;
     - eixo do gráfico com rótulos repetidos;
     - mobile com valores cortados;
@@ -369,3 +380,4 @@
 | 2026-12-06 | Claude Code; revisor subagente `reviewer` (mesmo modelo) | Teste manual E2E + correção do R-04 (piso da estimativa, mitigação parcial) | APROVADO COM RESSALVAS tratadas; suíte 400 + 94 e frontend 86 verdes; R-04/R-38 seguem abertos |
 | 2026-12-06 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | S7-12 (R-33): D-08, PUT só de metadados + confirmação com versão (V3) | REPROVADO → APROVADO COM RESSALVAS, todas corrigidas; suíte 400 + 100 e frontend 92 verdes; reteste na UI ok; GO, commit autorizado |
 | 2026-12-06 | Claude Code; revisor subagente `reviewer` (mesmo modelo) | R-36: mitigação para cartão sem dados recentes (L5 provisório) | APROVADO COM RESSALVAS, corrigidas ou registradas; suíte 406 + 100 e frontend 95 verdes; reteste na UI ok; R-36 segue aberto |
+| 2026-12-08 | Claude Code; sem revisão (só exibição de data) | 4º erro do teste manual: "Atualizado em" no fuso de Brasília | GO; suíte 406 + 100 e frontend 97 verdes; sem reteste na UI |

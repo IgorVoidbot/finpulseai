@@ -211,3 +211,21 @@ describe('SettingsPage — editar conta (S7-12, R-33)', () => {
     expect(sent).toEqual({ balance: '99999999999999999.98', expectedVersion: 4 });
   });
 });
+
+describe('SettingsPage — data de confirmação do saldo no fuso de Brasília', () => {
+  const at = (balanceUpdatedAt: string): Account => ({ id: 'acc-1', name: 'Conta corrente', type: 'CHECKING',
+    balance: '3280.00', balanceUpdatedAt, closingDay: null, dueDay: null, version: 4 });
+
+  it('confirmação às 22h30 de 06/12 em Brasília (01h30 UTC de 07/12) mostra 06/12, não o dia seguinte', async () => {
+    stubApi({ ...baseRoutes, 'GET /api/v1/accounts': { body: [at('2026-12-07T01:30:00Z')] } });
+    setup();
+    expect(await screen.findByText(/Atualizado em 06 de dez/)).toBeInTheDocument();
+    expect(screen.queryByText(/Atualizado em 07 de dez/)).not.toBeInTheDocument();
+  });
+
+  it('confirmação às 00h30 de 07/12 em Brasília (03h30 UTC) mostra 07/12', async () => {
+    stubApi({ ...baseRoutes, 'GET /api/v1/accounts': { body: [at('2026-12-07T03:30:00Z')] } });
+    setup();
+    expect(await screen.findByText(/Atualizado em 07 de dez/)).toBeInTheDocument();
+  });
+});
