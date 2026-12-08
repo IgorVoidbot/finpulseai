@@ -50,7 +50,8 @@ export function TransactionsPage() {
     const needle = normalize(term);
     return content.filter((t) => normalize(t.description).includes(needle));
   }, [list.data, searching, term]);
-  const summary = useMemo(() => summarize(visible), [visible]);
+  const hasCard = Boolean(accounts.data?.some((a) => a.type === 'CREDIT_CARD'));
+  const summary = useMemo(() => summarize(visible, hasCard), [visible, hasCard]);
 
   const recategorize = useMutation({
     mutationFn: ({ id, category: c }: { id: string; category: TransactionCategory }) =>
@@ -91,6 +92,8 @@ export function TransactionsPage() {
         ))}
         <p className="col-span-3 -mt-1 text-xs text-slate-400">
           {searching ? 'Resultados da busca' : 'Página atual'}{filtered ? ', com os filtros aplicados' : ''}.
+          {summary.billPayments > 0
+            && ` ${plural(summary.billPayments, 'pagamento de fatura fica', 'pagamentos de fatura ficam')} fora de Entradas e Saídas (movimento entre suas contas); os gastos são as compras do cartão.`}
         </p>
       </section>
 

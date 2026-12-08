@@ -225,6 +225,9 @@ Objetivo: validar a utilidade real, dentro das conclusões admissíveis do PRD �
 
 - [ ] `P2` Estabilizar a asserção de horizonte em `CashflowIT.computesFromEstimatesAndIgnoresReserveAccount`. De 04/12/2026 até 05/01/2027 são 32 dias, mas o teste exige no máximo 31. Achado da revisão do teste de cache.
 
+- [ ] `P3` Resumo de Transações: `TRANSFER` entre contas do próprio usuário (ex.: corrente → reserva) conta como saída e como entrada, como o pagamento de fatura contava antes de 08/12/2026. Achado da revisão do 5º erro do teste manual.
+- [ ] `P3` Resumo de Transações: com um cartão cadastrado mas sem o extrato dele importado, o pagamento de fatura da corrente sai de Saídas e as compras não aparecem (a página subestima as saídas). Afeta só o resumo da página, não o Saldo Livre. Ligar ao critério de "cartão sem dados" da S7-10.
+
 Itens descobertos antes do reset (texto original preservado). A marca à frente diz para onde cada um foi. `→ S7-0n` = absorvido pela tarefa (feche aqui quando ela fechar). `P1`–`P3` = continua no backlog com essa prioridade.
 
 - [ ] `P3` Permitir ao usuário escolher as categorias essenciais (hoje fixas em GROCERIES, MEALS, TRANSPORT e HEALTH).

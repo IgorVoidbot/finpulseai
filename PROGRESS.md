@@ -4,6 +4,17 @@
 
 ## Estado atual
 
+- **5º erro do teste manual: pagamento de fatura contado como entrada e como saída no resumo de Transações, pedido pelo fundador em 08/12/2026 ("pode seguir"). GO técnico; commit por tarefa.**
+  - **Defeito:** o resumo da página (Entradas, Saídas) somava a saída do pagamento na corrente, a entrada do pagamento no cartão e as compras do cartão. Um pagamento de R$ 1.000 inflava as duas colunas em R$ 1.000.
+  - **Correção** (`lib/transactions.ts`, `TransactionsPage.tsx`): com um cartão cadastrado, `CREDIT_CARD_PAYMENT` fica fora de Entradas e Saídas, como já faz o `CardInvoiceCalculator`, e um aviso diz quantos pagamentos ficaram de fora. Sem cartão cadastrado, o pagamento é o único registro do gasto e continua como saída. A soma continua em centavos BigInt. O Saldo Livre não muda.
+  - **Testes vistos falhando antes da correção:** `transactions.test.ts` (novo; entradas 5500.00 em vez de 4500.00) e `TransactionsPage.test.tsx` ("com cartão cadastrado…"). Também foram adicionados os casos sem cartão e do filtro só com pagamentos. Nenhuma expectativa existente alterada.
+  - **Revisão:** subagente `reviewer` (mesmo modelo, independente só de contexto). 1ª rodada APROVADO COM RESSALVAS: o aviso afirmava algo falso para quem não tem cartão (corrigido com o critério `hasCard` e teste); plural; teste do filtro. 2ª rodada APROVADO: teste que podia ficar instável e concordância do texto, os dois corrigidos. `TRANSFER` e cartão sem extrato importado foram para o backlog (P3).
+  - **Evidência:**
+    - 08/12/2026, America/Sao_Paulo, Linux x86_64, JDK 25.0.5.1, Node 22.22.1, Docker 29.9.2. SHA `15f6c61` com esta mudança não commitada (só frontend).
+    - `cd frontend && npm test && npm run lint && npm run build` (01:41): 103 testes em 18 arquivos, lint sem aviso, build ok.
+    - Backend não foi tocado; a última execução é a desta sessão às 01:24 em `4e37bb4` (406 + 100, 0 falha).
+    - Limitações: sem CI; sem reteste manual na interface.
+
 - **4º erro do teste manual: data de confirmação do saldo em UTC, pedido pelo fundador em 08/12/2026 ("pode seguir para o próximo erro"). GO técnico; commit por tarefa.**
   - **Defeito:** em Configurações, "Atualizado em" usava `balanceUpdatedAt.slice(0, 10)`, ou seja, o dia em UTC. Uma confirmação entre 21h e meia-noite em Brasília aparecia com a data do dia seguinte.
   - **Correção:** `AccountsSettings.tsx` passa a usar `brazilDayOf` (`lib/today.ts`), o mesmo critério do `QuickEntryForm` e do backend (`atZone(TimeConfig.BRAZIL)`). Nenhum outro ponto do frontend corta instantes por texto (conferido com grep).
@@ -93,7 +104,7 @@
   - **Reteste manual:** stack local em 127.0.0.1:8090 com LLM desligado, novo usuário fictício, mesmo cenário. Essenciais R$ 1.749,90 com "sua estimativa" em cada item, Saldo Livre R$ 1.154,25 conferido à mão. A stack foi derrubada depois. Limitações: sem CI; teste manual feito por automação do navegador (CDP), com capturas no scratchpad efêmero.
   - **Outros achados do teste manual, ainda sem tratamento:**
     - ~~data de confirmação em Configurações usa o dia UTC~~ (corrigido em 08/12/2026, ver acima);
-    - resumo de Transações conta o pagamento de fatura como entrada e como saída;
+    - ~~resumo de Transações conta o pagamento de fatura como entrada e como saída~~ (corrigido em 08/12/2026, ver acima);
     - eixo do gráfico com rótulos repetidos;
     - mobile com valores cortados;
     - e-mail duplicado revela cadastro;
@@ -381,3 +392,4 @@
 | 2026-12-06 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | S7-12 (R-33): D-08, PUT só de metadados + confirmação com versão (V3) | REPROVADO → APROVADO COM RESSALVAS, todas corrigidas; suíte 400 + 100 e frontend 92 verdes; reteste na UI ok; GO, commit autorizado |
 | 2026-12-06 | Claude Code; revisor subagente `reviewer` (mesmo modelo) | R-36: mitigação para cartão sem dados recentes (L5 provisório) | APROVADO COM RESSALVAS, corrigidas ou registradas; suíte 406 + 100 e frontend 95 verdes; reteste na UI ok; R-36 segue aberto |
 | 2026-12-08 | Claude Code; sem revisão (só exibição de data) | 4º erro do teste manual: "Atualizado em" no fuso de Brasília | GO; suíte 406 + 100 e frontend 97 verdes; sem reteste na UI |
+| 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | 5º erro do teste manual: pagamento de fatura fora de Entradas e Saídas | APROVADO COM RESSALVAS → APROVADO; frontend 103 verdes; backend inalterado; sem reteste na UI |

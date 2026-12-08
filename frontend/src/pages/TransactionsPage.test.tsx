@@ -100,6 +100,36 @@ describe('TransactionsPage', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent("Data inválida: '32/03/2026' (linha 3)");
   });
 
+  it('com cartão cadastrado, pagamento de fatura fica fora das entradas e saídas, com aviso', async () => {
+    const card: Account = { ...accounts[0]!, id: 'card-1', name: 'Cartão', type: 'CREDIT_CARD', closingDay: 3, dueDay: 10 };
+    stubApi({
+      'GET /api/v1/accounts': { body: [...accounts, card] },
+      'GET /api/v1/transactions': () => ({ body: page([
+        tx('t1', 'PAGTO SALARIO', '4500.00', 'INCOME'), tx('t2', 'LOJA', '-1000.00', 'SHOPPING'),
+        tx('t3', 'PAGTO FATURA', '-1000.00', 'CREDIT_CARD_PAYMENT'), tx('t4', 'PAGAMENTO RECEBIDO', '1000.00', 'CREDIT_CARD_PAYMENT'),
+      ]) }),
+    });
+    renderWithProviders(<TransactionsPage />);
+    await screen.findByRole('list', { name: 'Lista de transações' });
+    expect(await screen.findByText(/2 pagamentos de fatura ficam fora de Entradas e Saídas/)).toBeInTheDocument();
+    expect(screen.getByTestId('summary-in')).toHaveTextContent('R$ 4.500,00');
+    expect(screen.getByTestId('summary-out')).toHaveTextContent('R$ 1.000,00');
+    expect(screen.getByTestId('summary-count')).toHaveTextContent('4');
+  });
+
+  it('sem cartão cadastrado, o pagamento de fatura continua como saída e não há aviso', async () => {
+    stubApi({
+      'GET /api/v1/accounts': { body: accounts },
+      'GET /api/v1/transactions': () => ({ body: page([
+        tx('t1', 'PAGTO SALARIO', '4500.00', 'INCOME'), tx('t2', 'PAGTO FATURA', '-1500.00', 'CREDIT_CARD_PAYMENT'),
+      ]) }),
+    });
+    renderWithProviders(<TransactionsPage />);
+    await screen.findByRole('list', { name: 'Lista de transações' });
+    expect(await screen.findByTestId('summary-out')).toHaveTextContent('R$ 1.500,00');
+    expect(screen.queryByText(/fora de Entradas e Saídas/)).not.toBeInTheDocument();
+  });
+
   it('busca na descrição (sem acento), filtra por conta e resume entradas e saídas visíveis', async () => {
     const twoAccounts = [...accounts, { ...accounts[0]!, id: 'acc-2', name: 'Poupança Caixa', type: 'RESERVE' as const }];
     stubApi({
