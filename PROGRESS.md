@@ -4,6 +4,17 @@
 
 ## Estado atual
 
+- **6º erro do teste manual: eixo do gráfico do simulador com rótulos repetidos, pedido pelo fundador em 08/12/2026 ("pode seguir"). GO técnico; commit por tarefa.**
+  - **Defeito:** o eixo Y do `CompoundSimulatorChart` usava `Math.round(v / 1000) + " mil"`. Com aportes pequenos, as marcas 0, 500, 1.000, 1.500 e 2.000 apareciam como "0 mil, 1 mil, 1 mil, 2 mil, 2 mil".
+  - **Correção:** novo `formatAxisValue` em `lib/format.ts`, com notação compacta pt-BR de até 2 casas ("500", "1,5 mil", "1,25 mi"). É só o rótulo do eixo: barras, tooltip e tabela continuam com as strings do backend.
+  - **Testes vistos falhando antes da correção:** em `format.test.ts`, o formatador antigo foi extraído sem mudar o comportamento, e três testes falharam: passos de 500 e 250 (3 e 2 rótulos distintos em vez de 5) e "500" saindo como "1 mil". Nenhuma expectativa existente alterada.
+  - **Revisão:** não feita. A mudança é só o rótulo do eixo do gráfico, sem tocar motores, dinheiro calculado, segurança, migrations ou IA.
+  - **Evidência:**
+    - 08/12/2026, America/Sao_Paulo, Linux x86_64, Node 22.22.1. SHA `37536e2` com esta mudança não commitada (só frontend).
+    - `cd frontend && npm test && npm run lint && npm run build` (02:04): 110 testes em 18 arquivos, lint sem aviso, build ok.
+    - Backend não foi tocado; a última execução é a desta sessão às 01:24 em `4e37bb4` (406 + 100, 0 falha).
+    - Limitações: sem CI; sem reteste manual na interface (o gráfico não foi conferido visualmente).
+
 - **5º erro do teste manual: pagamento de fatura contado como entrada e como saída no resumo de Transações, pedido pelo fundador em 08/12/2026 ("pode seguir"). GO técnico; commit por tarefa.**
   - **Defeito:** o resumo da página (Entradas, Saídas) somava a saída do pagamento na corrente, a entrada do pagamento no cartão e as compras do cartão. Um pagamento de R$ 1.000 inflava as duas colunas em R$ 1.000.
   - **Correção** (`lib/transactions.ts`, `TransactionsPage.tsx`): com um cartão cadastrado, `CREDIT_CARD_PAYMENT` fica fora de Entradas e Saídas, como já faz o `CardInvoiceCalculator`, e um aviso diz quantos pagamentos ficaram de fora. Sem cartão cadastrado, o pagamento é o único registro do gasto e continua como saída. A soma continua em centavos BigInt. O Saldo Livre não muda.
@@ -105,7 +116,7 @@
   - **Outros achados do teste manual, ainda sem tratamento:**
     - ~~data de confirmação em Configurações usa o dia UTC~~ (corrigido em 08/12/2026, ver acima);
     - ~~resumo de Transações conta o pagamento de fatura como entrada e como saída~~ (corrigido em 08/12/2026, ver acima);
-    - eixo do gráfico com rótulos repetidos;
+    - ~~eixo do gráfico com rótulos repetidos~~ (corrigido em 08/12/2026, ver acima);
     - mobile com valores cortados;
     - e-mail duplicado revela cadastro;
     - compose expõe a 8090 em 0.0.0.0 por padrão.
@@ -393,3 +404,4 @@
 | 2026-12-06 | Claude Code; revisor subagente `reviewer` (mesmo modelo) | R-36: mitigação para cartão sem dados recentes (L5 provisório) | APROVADO COM RESSALVAS, corrigidas ou registradas; suíte 406 + 100 e frontend 95 verdes; reteste na UI ok; R-36 segue aberto |
 | 2026-12-08 | Claude Code; sem revisão (só exibição de data) | 4º erro do teste manual: "Atualizado em" no fuso de Brasília | GO; suíte 406 + 100 e frontend 97 verdes; sem reteste na UI |
 | 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | 5º erro do teste manual: pagamento de fatura fora de Entradas e Saídas | APROVADO COM RESSALVAS → APROVADO; frontend 103 verdes; backend inalterado; sem reteste na UI |
+| 2026-12-08 | Claude Code; sem revisão (só rótulo de eixo) | 6º erro do teste manual: eixo do simulador sem rótulos repetidos | GO; frontend 110 verdes; backend inalterado; sem reteste na UI |

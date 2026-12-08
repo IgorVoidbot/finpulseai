@@ -47,3 +47,14 @@ export function formatDate(iso: string): string {
 export function formatShortDate(iso: string): string {
   return shortDateFmt.format(new Date(`${iso}T00:00:00Z`));
 }
+
+const axisFmt = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 2 });
+
+/**
+ * Rótulo do eixo de valores do gráfico ("500", "1,5 mil", "1,25 mi"). Só geometria: o número é a marca escolhida
+ * pelo Recharts, não um valor do backend. Duas casas bastam para as marcas "redondas" (passos 1, 2, 2,5 e 5 × 10ⁿ)
+ * não se repetirem.
+ */
+export function formatAxisValue(value: number): string {
+  return axisFmt.format(value);
+}

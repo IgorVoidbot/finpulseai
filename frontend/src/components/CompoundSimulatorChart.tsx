@@ -4,7 +4,7 @@ import { type CSSProperties, useId, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { planApi } from '../api/endpoints';
 import type { Horizon, ProjectionResult } from '../api/types';
-import { formatBRL, formatPercent } from '../lib/format';
+import { formatAxisValue, formatBRL, formatPercent } from '../lib/format';
 import { SLIDER_MIN, SLIDER_STEP, sliderMax } from '../lib/slider';
 import { useDebouncedValue } from '../lib/useDebouncedValue';
 import { Card } from './ui/Card';
@@ -149,7 +149,7 @@ export function CompoundSimulatorChart({ initialMonthly, initialProjection }: { 
                 <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.04)" />
                 <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
                 <YAxis width={68} tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false}
-                  tickFormatter={(v: number) => `${Math.round(v / 1000)} mil`} />
+                  tickFormatter={formatAxisValue} />
                 <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(255,255,255,0.03)' }} />
                 {SERIES.map((s) => (
                   <Bar key={s.key} dataKey={s.key} name={s.label} fill={`url(#${gradientId}-${s.key})`}
