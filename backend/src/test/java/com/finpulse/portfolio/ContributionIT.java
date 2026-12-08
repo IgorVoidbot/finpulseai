@@ -48,7 +48,7 @@ class ContributionIT extends AbstractIntegrationTest {
         assertThat(availableBalance(bearer)).isEqualTo("3000.00"); // popula o cache
 
         contribute(bearer, json("{'items':[{'ticker':'TESOURO-SELIC','amount':'100.00'},"
-                + "{'ticker':'itub4','quantity':2,'unitPrice':'35.00'}]}"))
+                + "{'ticker':'itub4','quantity':'2','unitPrice':'35.00'}]}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.totalAmount").value("170.00"))
                 .andExpect(jsonPath("$.fromAccountBalance").value("2830.00"))
@@ -64,7 +64,7 @@ class ContributionIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$[1].name").value("Reserva de emergência"))
                 .andExpect(jsonPath("$[1].balance").value("100.00"));
 
-        contribute(bearer, json("{'items':[{'ticker':'ITUB4','quantity':1,'unitPrice':'36.00'},"
+        contribute(bearer, json("{'items':[{'ticker':'ITUB4','quantity':'1','unitPrice':'36.00'},"
                 + "{'ticker':'TESOURO-IPCA','amount':'50.00'}]}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.reserveBalance").value("100.00"));
@@ -74,9 +74,9 @@ class ContributionIT extends AbstractIntegrationTest {
     @Test
     void accumulatesPositions() throws Exception {
         String bearer = userWithChecking();
-        contribute(bearer, json("{'items':[{'ticker':'KNRI11','quantity':1,'unitPrice':'160.00'}]}"))
+        contribute(bearer, json("{'items':[{'ticker':'KNRI11','quantity':'1','unitPrice':'160.00'}]}"))
                 .andExpect(status().isCreated());
-        contribute(bearer, json("{'items':[{'ticker':'KNRI11','quantity':2,'unitPrice':'158.50'}]}"))
+        contribute(bearer, json("{'items':[{'ticker':'KNRI11','quantity':'2','unitPrice':'158.50'}]}"))
                 .andExpect(status().isCreated());
         // Sem endpoint de carteira ainda: confere direto no repositório (só posições deste usuário).
         var mine = positions.findAll().stream()
@@ -93,12 +93,12 @@ class ContributionIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("quantidade")));
         contribute(bearer, json("{'items':[{'ticker':'TESOURO-SELIC'}]}"))
                 .andExpect(status().isUnprocessableContent());
-        contribute(bearer, json("{'items':[{'ticker':'GME','quantity':1,'unitPrice':'10'}]}"))
+        contribute(bearer, json("{'items':[{'ticker':'GME','quantity':'1','unitPrice':'10'}]}"))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("fora do catálogo")));
         contribute(bearer, json("{'items':[{'ticker':'TESOURO-SELIC','amount':'1'},{'ticker':'tesouro-selic','amount':'2'}]}"))
                 .andExpect(status().isUnprocessableContent());
-        contribute(bearer, json("{'items':[{'ticker':'ITUB4','quantity':1.5,'unitPrice':'35.00'}]}"))
+        contribute(bearer, json("{'items':[{'ticker':'ITUB4','quantity':'1.5','unitPrice':'35.00'}]}"))
                 .andExpect(status().isBadRequest());
         contribute(bearer, json("{'items':[]}")).andExpect(status().isBadRequest());
         contribute(bearer, json("{'contributionDate':'2999-01-01','items':[{'ticker':'TESOURO-SELIC','amount':'1'}]}"))

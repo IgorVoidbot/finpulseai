@@ -16,8 +16,10 @@ class ProfileIT extends AbstractIntegrationTest {
         String bearer = registerUser();
         mvc.perform(put("/api/v1/profile").header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType(MediaType.APPLICATION_JSON)
-                        // Aceita string ou número JSON na entrada.
-                        .content(json("{'netSalary':'4500.5','payday':5,'estimateGroceriesMonthly':900,"
+                        // Entrada alterada em 08/12/2026 (achado 5 da revisão do Codex, R-33): o comentário dizia
+                        // "aceita string ou número JSON" e enviava 900 como número. Decimal agora só como string (PRD
+                        // §6.2); o número é recusado em AccountBalanceConfirmationIT.moneyMustBeAJsonStringNotANumber.
+                        .content(json("{'netSalary':'4500.5','payday':5,'estimateGroceriesMonthly':'900',"
                                 + "'estimateMealsMonthly':'300.00','reserveMonths':6,'safetyPercent':'0.15'}")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.netSalary").value("4500.50"))

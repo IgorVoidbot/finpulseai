@@ -136,7 +136,7 @@ class UserDeletionIT extends AbstractIntegrationTest {
         mvc.perform(post("/api/v1/contributions").header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json("{'items':[{'ticker':'TESOURO-SELIC','amount':'100.00'},"
-                                + "{'ticker':'ITUB4','quantity':2,'unitPrice':'35.00'}]}")))
+                                + "{'ticker':'ITUB4','quantity':'2','unitPrice':'35.00'}]}")))
                 .andExpect(status().isCreated());
         return bearer;
     }

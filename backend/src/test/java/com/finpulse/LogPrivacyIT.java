@@ -140,7 +140,7 @@ class LogPrivacyIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk());
         mvc.perform(post("/api/v1/contributions").header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json("{'items':[{'ticker':'ITUB4','quantity':2,'unitPrice':'35.00'}]}")))
+                        .content(json("{'items':[{'ticker':'ITUB4','quantity':'2','unitPrice':'35.00'}]}")))
                 .andExpect(status().isCreated());
 
         // ---------- fluxos de erro ----------

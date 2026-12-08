@@ -4,6 +4,29 @@
 
 ## Estado atual
 
+- **Achado 5 da revisão do Codex (R-33, PRD §6.2): entrada decimal só como string JSON, pedido do fundador em 08/12/2026 ("Pode fazer isso"). GO técnico; commit na `develop`. Com este commit, o R-33 fica resolvido tecnicamente.**
+  - **Defeito:** `PUT /accounts/{id}/balance` (e toda entrada `BigDecimal`) aceitava número JSON. Um cliente JavaScript que serializa 9007199254740993.00 como número já envia 9007199254740992, e a API gravava esse valor.
+  - **Correção** (`JacksonConfig`):
+    - deserializador global de `BigDecimal` que só aceita string JSON. Número, `""`, `"null"` e texto inválido → 400; antes, `""` e `"null"` viravam `null`;
+    - mantém o limite de tamanho do Jackson (1000 caracteres);
+    - os clientes de mercado usam um mapper próprio, porque a Brapi envia cotações como número (comentário em `MarketHttp`);
+    - PRD §6.2.1 e §11 atualizados.
+  - **Testes vistos falhando antes da correção:**
+    - `AccountBalanceConfirmationIT.moneyMustBeAJsonStringNotANumber` (200 em vez de 400): número → 400 sem efeito; string exata → 200; `POST /transactions` numérico → 400;
+    - `JacksonConfigTest.rejectsOversizedNumberBeforeConverting`, que falha sem o limite.
+    - `JacksonConfigTest` também cobre o contrato completo.
+  - **Testes existentes com a ENTRADA alterada, sem nenhuma asserção mudada:**
+    - `ProfileIT`, com justificativa no teste: o comentário afirmava "aceita string ou número";
+    - `quantity` de número para string em `LogPrivacyIT`, `ContributionIT`, `UserDeletionIT` e `OperationRetryIT`.
+  - **Revisão:** subagente `reviewer` (mesmo modelo, independente só de contexto), 2 rodadas.
+    - 1ª: APROVADO COM RESSALVAS. Importante: o limite de tamanho tinha sumido (risco de negação de serviço). Menores: contrato de `""` sem teste; mensagem do 400; documentação; asserção no POST; aviso no `MarketHttp`. Tratados; a mensagem do 400 foi para o backlog (P3).
+    - 2ª: APROVADO.
+  - **Evidência:** 08/12/2026, America/Sao_Paulo, Linux x86_64, JDK 25.0.5.1, Node 22.22.1, Docker 29.9.2. SHA `c6e9d72` com esta mudança não commitada.
+    - `cd backend && ./mvnw verify` (12:54–12:55): 420 unidade (8 desabilitados) + 103 integração (12 desabilitados), 0 falha, 0 erro;
+    - `cd frontend && npm test && npm run lint && npm run build` (12:55, frontend inalterado): 119 testes, lint sem aviso, build ok.
+    - Limitações: sem CI; sem reteste manual.
+  - **R-33:** resolvido tecnicamente (S7-12 de volta a `[x]`), com os três defeitos da reabertura corrigidos com teste e revisão. As revisões foram do mesmo modelo: recomenda-se uma revisão por outro modelo (Codex) antes do G1.
+
 - **Achado 3 da revisão do Codex (R-33, RF-I9): renomear o cartão não desfaz mais um ciclo alterado em outra aba, pedido do fundador em 08/12/2026 ("já pode seguir para a próxima pendência"). GO técnico; commit na `develop`.**
   - **Defeito:** em Configurações, renomear um cartão reenviava `closingDay` e `dueDay` carregados quando o formulário abriu, e o `PUT /accounts/{id}` gravava o corpo inteiro. Um vencimento mudado de 12 para 5 em outra aba voltava para 12, o que pode tirar a fatura do horizonte e deixar o Saldo Livre otimista.
   - **Correção:**
@@ -563,3 +586,4 @@
 | 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 2 do Codex (R-36): conta fixa no cartão só sai de C com compra na mesma fatura | REPROVADO → APROVADO COM RESSALVAS; afrouxamento aceito pelo fundador; suíte 417 + 100 e frontend 112 verdes |
 | 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 1 do Codex (R-33): onboarding confirma o saldo com a versão vista | REPROVADO → APROVADO; frontend 117 verdes; R-33 segue aberto (achados 3 e 5) |
 | 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 3 do Codex (R-33): edição de conta envia só os campos alterados | APROVADO COM RESSALVAS → APROVADO; suíte 417 + 102 e frontend 119 verdes; R-33 segue aberto (achado 5) |
+| 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 5 do Codex (R-33): entrada decimal só como string JSON | APROVADO COM RESSALVAS → APROVADO; suíte 420 + 103 e frontend 119 verdes; R-33 resolvido tecnicamente |

@@ -191,6 +191,36 @@ class AccountBalanceConfirmationIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void moneyMustBeAJsonStringNotANumber() throws Exception {
+        // Achado 5 da revisão do Codex (R-33, PRD §6.2): um cliente JavaScript que serializa o saldo como número já
+        // perdeu precisão antes de enviar (9007199254740993.00 vira 9007199254740992). A API recusa o número em vez
+        // de gravar o valor errado; a string correspondente é gravada exata.
+        String bearer = registerUser();
+        String id = createChecking(bearer);
+        Snapshot before = read(bearer, id);
+        mvc.perform(put("/api/v1/accounts/" + id + "/balance").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"balance\":9007199254740993.00,\"expectedVersion\":" + before.version() + "}"))
+                .andExpect(status().isBadRequest());
+        assertThat(read(bearer, id)).isEqualTo(before);
+
+        confirm(bearer, id, "9007199254740993.00", before.version())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.balance").value("9007199254740993.00"));
+        assertThat(read(bearer, id).balance()).isEqualTo("9007199254740993.00");
+
+        // A regra vale para toda entrada decimal, não só para o saldo.
+        mvc.perform(post("/api/v1/transactions").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("{'accountId':'%s','occurredOn':'2026-03-01','amount':10.5,'direction':'EXPENSE',"
+                                + "'description':'Farmacia exemplo'}", id)))
+                .andExpect(status().isBadRequest());
+        Snapshot afterRejected = read(bearer, id);
+        assertThat(afterRejected.balance()).isEqualTo("9007199254740993.00");
+        assertThat(afterRejected.version()).isEqualTo(before.version() + 1); // só a confirmação aceita versionou
+    }
+
+    @Test
     void confirmingTheSameValueRenewsTheConfirmation() throws Exception {
         String bearer = registerUser();
         String id = createChecking(bearer);

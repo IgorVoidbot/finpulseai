@@ -42,7 +42,7 @@ class OperationRetryIT extends AbstractIntegrityIT {
         String checking = createChecking(bearer);
         String key = UUID.randomUUID().toString();
         String body = json("{'contributionDate':'2026-04-01','items':[{'ticker':'TESOURO-SELIC','amount':'100.00'},"
-                + "{'ticker':'ITUB4','quantity':2,'unitPrice':'35.00'}]}");
+                + "{'ticker':'ITUB4','quantity':'2','unitPrice':'35.00'}]}");
         send(bearer, "/api/v1/contributions", key, body).andExpect(status().isCreated());
         send(bearer, "/api/v1/contributions", key, body); // reenvio; status livre, como acima
         return checking;

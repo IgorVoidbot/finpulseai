@@ -14,6 +14,9 @@ final class MarketHttp {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(connectTimeout);
         factory.setReadTimeout(readTimeout);
+        // RestClient.builder() estático, de propósito: usa um JSON mapper próprio. O do contexto Spring recusa número
+        // JSON em BigDecimal (JacksonConfig), e a Brapi envia cotações como número; o builder injetado quebraria
+        // todas as cotações.
         return RestClient.builder().baseUrl(baseUrl).requestFactory(factory);
     }
 }
