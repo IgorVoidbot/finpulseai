@@ -54,7 +54,7 @@ A [matriz da S7-01](docs/integrity/MATRIX.md) reproduz, com testes vermelhos del
 | R-11 | P1 | `/plan/today` pode levar minutos com cache frio, `BRAPI_BATCH_SIZE=1` e Brapi lenta (até 3 tentativas × 5 s por ticker). Incompatível com a meta-hipótese de p95 < 3 s | Doc (S5-04) | S8-03 | Aberto |
 | R-12 | P1 | Não há CI: a suíte só roda na máquina local e uma regressão pode chegar ao `main` | Análise: não existe `.github/` | S8-01 | Aberto |
 | R-13 | P1 | Não há backup automatizado nem teste de restauração. Quando houver, restaurar um backup antigo **ressuscita usuários que pediram exclusão** (LGPD) | Análise: só o volume `pgdata` | S8-07 | Aberto |
-| R-14 | P1 | Login e cadastro sem limite de tentativas (força bruta, enumeração) | Análise | S8-04 | Aberto |
+| R-14 | P1 | Login e cadastro sem limite de tentativas (força bruta, enumeração). O login já não revela se o e-mail existe (mesma resposta e hash fictício para igualar o tempo). O **cadastro revela**: 409 "Este e-mail já está cadastrado.", com resposta mais rápida, e, como o cadastro já entra direto na conta, nenhuma mensagem neutra esconderia a diferença entre sucesso e falha | Análise; teste manual de 06/12/2026 | S8-04. Decisão do fundador em 08/12/2026: manter a mensagem clara e conter a enumeração pelo limite de tentativas; a confirmação por e-mail fica fora por ora | Aberto |
 | R-15 | P1 | `DELETE /me` sem reautenticação: um token roubado apaga a conta | Doc (backlog `[~]`) | S8-06 | Aberto |
 | R-16 | P2 | Sem Content-Security-Policy no Nginx | Doc (S5-04) | S8-05 | Aberto |
 | R-17 | P2 | `X-Forwarded-*` aceito sem lista de proxies confiáveis; qualquer limite por IP futuro poderia ser burlado | Doc (S5-04) | S8-04 | Aberto |

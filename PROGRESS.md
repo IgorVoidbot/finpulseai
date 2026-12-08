@@ -4,6 +4,16 @@
 
 ## Estado atual
 
+- **8º erro do teste manual: e-mail duplicado revela cadastro. Tratado só na documentação por decisão do fundador em 08/12/2026; nenhum código alterado.**
+  - **Análise:**
+    - o login já não revela (mesma resposta e hash fictício para igualar o tempo, `AuthService.login`);
+    - o cadastro responde 409 "Este e-mail já está cadastrado." sem gerar hash, ou seja, mais rápido;
+    - como o cadastro já devolve o token, sucesso e falha sempre se distinguem, e uma mensagem neutra não fecharia o vazamento.
+    - A correção completa seria a confirmação por e-mail (provedor SMTP, dependência nova, migration).
+  - **Decisão do fundador:** manter a mensagem clara e conter a enumeração pelo limite de tentativas da S8-04. Foram atualizados o R-14 no `RISKS.md` e o CA da S8-04 no `TASKS.md`, que agora cobre o `POST /auth/register`.
+  - **Status:** resolvido só documentalmente. O R-14 continua aberto (AGENTS.md, "Tipos de aprovação").
+  - Sem suíte nem revisão: a mudança é só documental.
+
 - **7º erro do teste manual: valores cortados no celular, pedido pelo fundador em 08/12/2026 ("pode seguir"). GO técnico; commit por tarefa.**
   - **Defeito**, reproduzido no Chrome headless a 360 px com valores grandes, só na tela de Transações:
     - o resumo em 3 colunas truncava Entradas e Saídas ("R$ 38.…");
@@ -140,7 +150,7 @@
     - ~~resumo de Transações conta o pagamento de fatura como entrada e como saída~~ (corrigido em 08/12/2026, ver acima);
     - ~~eixo do gráfico com rótulos repetidos~~ (corrigido em 08/12/2026, ver acima);
     - ~~mobile com valores cortados~~ (corrigido em 08/12/2026, ver acima);
-    - e-mail duplicado revela cadastro;
+    - ~~e-mail duplicado revela cadastro~~ (decisão de 08/12/2026: tratar na S8-04; R-14 aberto);
     - compose expõe a 8090 em 0.0.0.0 por padrão.
 
 ### Estado anterior (S7-01, mesmo dia)
@@ -428,3 +438,4 @@
 | 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | 5º erro do teste manual: pagamento de fatura fora de Entradas e Saídas | APROVADO COM RESSALVAS → APROVADO; frontend 103 verdes; backend inalterado; sem reteste na UI |
 | 2026-12-08 | Claude Code; sem revisão (só rótulo de eixo) | 6º erro do teste manual: eixo do simulador sem rótulos repetidos | GO; frontend 110 verdes; backend inalterado; sem reteste na UI |
 | 2026-12-08 | Claude Code; sem revisão (só layout) | 7º erro do teste manual: Transações sem valores cortados no celular | GO; frontend 110 verdes; varredura CDP a 320/360/390/1280 px sem cortes |
+| 2026-12-08 | Claude Code; decisão do fundador | 8º erro do teste manual: e-mail duplicado revela cadastro | Só documental: R-14 detalhado e CA da S8-04 cobre o cadastro; R-14 segue aberto |
