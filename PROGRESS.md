@@ -4,6 +4,17 @@
 
 ## Estado atual
 
+- **9º erro do teste manual: compose publicava o frontend em 0.0.0.0 por padrão, pedido pelo fundador em 08/12/2026 ("Sim"). GO técnico; commit por tarefa.**
+  - **Defeito:** `docker-compose.yml` usava `${FRONTEND_BIND:-0.0.0.0}`. O app em HTTP puro, com login, senha e token, ficava acessível pela rede, e o Docker publica portas por fora do ufw.
+  - **Correção:**
+    - o padrão passa a ser `127.0.0.1` no compose e no `.env.example`;
+    - README com a mesma regra nos três lugares ("`0.0.0.0` só de propósito, numa rede confiável ou atrás de TLS");
+    - nota de atualização para `.env` antigos, que ainda trazem `FRONTEND_BIND=0.0.0.0` e prevalecem sobre o padrão;
+    - proxy TLS em outro host usa o IP da interface privada.
+  - **Teste:** `docker compose config --format json` antes mostrava `host_ip` 0.0.0.0 (pelo diff); depois mostra `127.0.0.1` por padrão e `0.0.0.0` só com `FRONTEND_BIND=0.0.0.0`. Postgres continua em 127.0.0.1 e o backend sem porta publicada. Sem suíte: nenhum código de aplicação alterado.
+  - **Revisão:** subagente `reviewer` (mesmo modelo, independente só de contexto) APROVADO COM RESSALVAS. Todas foram tratadas: caminho de atualização do `.env`, redação única nos três arquivos, proxy em outro host e comentário do topo do compose. Registro fora do escopo: `spring-boot:run` escuta em todas as interfaces, mas lá o ufw vale, porque não é uma porta do Docker.
+  - **Evidência:** 08/12/2026, America/Sao_Paulo, Linux x86_64, Docker 29.9.2. SHA `cc11e0b` com esta mudança não commitada. Limitações: sem subir a stack com o novo padrão (verificado pela configuração resolvida); o `.env` local não define `FRONTEND_BIND`, então já usa o novo padrão.
+
 - **8º erro do teste manual: e-mail duplicado revela cadastro. Tratado só na documentação por decisão do fundador em 08/12/2026; nenhum código alterado.**
   - **Análise:**
     - o login já não revela (mesma resposta e hash fictício para igualar o tempo, `AuthService.login`);
@@ -151,7 +162,7 @@
     - ~~eixo do gráfico com rótulos repetidos~~ (corrigido em 08/12/2026, ver acima);
     - ~~mobile com valores cortados~~ (corrigido em 08/12/2026, ver acima);
     - ~~e-mail duplicado revela cadastro~~ (decisão de 08/12/2026: tratar na S8-04; R-14 aberto);
-    - compose expõe a 8090 em 0.0.0.0 por padrão.
+    - ~~compose expõe a 8090 em 0.0.0.0 por padrão~~ (corrigido em 08/12/2026, ver acima).
 
 ### Estado anterior (S7-01, mesmo dia)
 
@@ -439,3 +450,4 @@
 | 2026-12-08 | Claude Code; sem revisão (só rótulo de eixo) | 6º erro do teste manual: eixo do simulador sem rótulos repetidos | GO; frontend 110 verdes; backend inalterado; sem reteste na UI |
 | 2026-12-08 | Claude Code; sem revisão (só layout) | 7º erro do teste manual: Transações sem valores cortados no celular | GO; frontend 110 verdes; varredura CDP a 320/360/390/1280 px sem cortes |
 | 2026-12-08 | Claude Code; decisão do fundador | 8º erro do teste manual: e-mail duplicado revela cadastro | Só documental: R-14 detalhado e CA da S8-04 cobre o cadastro; R-14 segue aberto |
+| 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo) | 9º erro do teste manual: compose publica o frontend só em 127.0.0.1 por padrão | APROVADO COM RESSALVAS, todas tratadas; verificado por `docker compose config` |

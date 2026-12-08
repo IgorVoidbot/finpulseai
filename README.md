@@ -71,11 +71,13 @@ docker compose ps            # aguarde postgres, backend e frontend "healthy"
 
 O app fica em **http://localhost:8080** (ou na `FRONTEND_PORT`).
 
-> **Em produção, TLS é obrigatório:** login, senha e token trafegam nas requisições. Ponha um proxy com HTTPS (Caddy, Traefik) na frente e use `FRONTEND_BIND=127.0.0.1` para que a porta do app não fique aberta em HTTP puro. O Docker publica portas por fora do ufw.
+> **Em produção, TLS é obrigatório:** login, senha e token trafegam nas requisições. Ponha um proxy com HTTPS (Caddy, Traefik) na frente e mantenha `FRONTEND_BIND=127.0.0.1` (o padrão) para que a porta do app não fique aberta em HTTP puro. O Docker publica portas por fora do ufw. Para acessar de outro aparelho na rede local, use `FRONTEND_BIND=0.0.0.0` de propósito, sabendo que em HTTP puro a senha trafega sem criptografia.
+>
+> **Atualizando de uma versão anterior a 08/12/2026:** o `.env` copiado do `.env.example` antigo traz `FRONTEND_BIND=0.0.0.0`, que vale mais que o novo padrão. Troque por `127.0.0.1` ou apague a linha e confira com `docker compose ps` (a coluna PORTS deve mostrar `127.0.0.1:...`).
 
 | Serviço | Imagem | Exposição | Memória máx. |
 | :--- | :--- | :--- | :--- |
-| `frontend` | Nginx sem root (multi-stage: Node 22 → `nginx-unprivileged`) | `FRONTEND_BIND:FRONTEND_PORT` (padrão `0.0.0.0:8080`) | 128 MB |
+| `frontend` | Nginx sem root (multi-stage: Node 22 → `nginx-unprivileged`) | `FRONTEND_BIND:FRONTEND_PORT` (padrão `127.0.0.1:8080`) | 128 MB |
 | `backend` | JRE 25 Alpine sem root (multi-stage: JDK + Maven Wrapper → JRE) | só na rede interna | 1 GB (heap 70%) |
 | `postgres` | `postgres:17-alpine` com volume `pgdata` | só `127.0.0.1:POSTGRES_PORT` | 512 MB |
 
@@ -83,7 +85,7 @@ O total (~1,7 GB) cabe numa VPS de 2 a 4 GB. A ordem de subida segue os healthch
 
 - **Mesma origem:** o Nginx serve a SPA (com fallback para `index.html`) e encaminha `/api/` ao backend com timeout de 30 s e headers `X-Forwarded-*`. Assim não há CORS em produção.
   - A exceção é `/api/v1/plan/today`, com timeout de 120 s, porque ele cota os ativos na Brapi um a um.
-- **Atrás de um proxy com TLS** (Caddy, Traefik), aponte-o para a `FRONTEND_PORT`. O `X-Forwarded-Proto` dele é preservado.
+- **Atrás de um proxy com TLS** (Caddy, Traefik) na mesma máquina, aponte-o para a `FRONTEND_PORT`. Com o proxy em outro host, use em `FRONTEND_BIND` o IP da interface privada, não `0.0.0.0`. O `X-Forwarded-Proto` dele é preservado.
 - **Logs do Nginx** registram só o prefixo do IP (último octeto zerado), o método, o caminho (sem query string), o status e o tempo. Nunca registram tokens.
 - **Rotação de logs:** todos os serviços guardam no máximo 3 arquivos de 10 MB.
 
@@ -129,7 +131,7 @@ Todas estão documentadas em [`.env.example`](.env.example).
 | `AI_API_KEY` | vazio | Chave do LLM. Vazia = IA desligada |
 | `AI_DAILY_QUOTA` | `10` | Chamadas ao LLM por usuário por dia (cache não conta) |
 | `FRONTEND_PORT` | `8080` | Porta publicada do app |
-| `FRONTEND_BIND` | `0.0.0.0` | Interface da porta publicada. Use `127.0.0.1` atrás de um proxy TLS na mesma máquina |
+| `FRONTEND_BIND` | `127.0.0.1` | Interface da porta publicada. Só a própria máquina por padrão; `0.0.0.0` expõe na rede: só de propósito, numa rede confiável (em HTTP puro, a senha trafega sem criptografia) ou atrás de TLS |
 | `VITE_API_BASE_URL` | `/api/v1` | Base da API embutida no build do frontend (deixe relativa) |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Origens liberadas por CORS (só para frontend em outra origem) |
 

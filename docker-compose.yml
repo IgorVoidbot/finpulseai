@@ -9,7 +9,7 @@ x-logging: &logging
 
 # Variáveis no .env (veja .env.example). Memória total limitada a ~1,7 GB (cabe numa VPS de 2 a 4 GB).
 #
-# Só o frontend fica exposto. Ele serve a SPA e encaminha /api/ ao backend pela rede interna.
+# Só o frontend é publicado (por padrão só em 127.0.0.1; veja FRONTEND_BIND). Ele serve a SPA e encaminha /api/ ao backend pela rede interna.
 # O Postgres só escuta em 127.0.0.1 (para rodar o backend fora do Docker em desenvolvimento).
 
 services:
@@ -83,9 +83,9 @@ services:
       backend:
         condition: service_healthy
     ports:
-      # Com um proxy TLS na mesma máquina, use FRONTEND_BIND=127.0.0.1 (senão a porta fica aberta em HTTP puro;
-      # o Docker ignora o ufw).
-      - "${FRONTEND_BIND:-0.0.0.0}:${FRONTEND_PORT:-8080}:8080"
+      # Padrão só na máquina local: o Docker publica portas por fora do ufw. FRONTEND_BIND=0.0.0.0 expõe na rede:
+      # só de propósito, numa rede confiável (em HTTP puro, a senha trafega sem criptografia) ou atrás de TLS.
+      - "${FRONTEND_BIND:-127.0.0.1}:${FRONTEND_PORT:-8080}:8080"
     deploy:
       resources:
         limits:
