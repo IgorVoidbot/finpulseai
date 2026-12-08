@@ -92,9 +92,10 @@ export function ProfileSettings({ profile, onSaved }: { profile: Profile; onSave
           <Alert tone="danger">{save.error instanceof ApiError ? save.error.message : 'Não foi possível salvar.'}</Alert>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <MoneyField label="Salário líquido mensal" value={salary} onChange={setSalary} error={errors.netSalary} />
+          <MoneyField label="Salário líquido mensal" value={salary} onChange={setSalary} error={errors.netSalary}
+            hint="O valor que cai na sua conta no mês. Se recebe vale (adiantamento), some o vale e o restante." />
           <TextField label="Dia do pagamento" inputMode="numeric" value={payday} onChange={(e) => setPayday(e.target.value)}
-            error={errors.payday} />
+            error={errors.payday} hint="Se recebe vale (adiantamento), informe o dia do pagamento principal, o do restante do salário. Se cair em fim de semana ou feriado, antecipamos." />
         </div>
         <fieldset>
           <legend className="text-sm font-semibold text-slate-200">Estimativas de gastos essenciais (por mês)</legend>

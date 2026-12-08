@@ -165,9 +165,9 @@ export function OnboardingPage() {
         {step === 0 && (
           <>
             <MoneyField label="Salário líquido mensal" value={salary} onChange={setSalary} error={errors.salary}
-              hint="O valor que cai na sua conta." autoFocus />
+              hint="O valor que cai na sua conta no mês. Se recebe vale (adiantamento), some o vale e o restante." autoFocus />
             <TextField label="Dia do pagamento" inputMode="numeric" value={payday} error={errors.payday}
-              onChange={(e) => setPayday(e.target.value)} hint="Se cair em fim de semana ou feriado, antecipamos." />
+              onChange={(e) => setPayday(e.target.value)} hint="Se recebe vale (adiantamento), informe o dia do pagamento principal, o do restante do salário. Se cair em fim de semana ou feriado, antecipamos." />
           </>
         )}
 

@@ -64,6 +64,13 @@ describe('SettingsPage — exclusão de conta (LGPD)', () => {
 });
 
 describe('SettingsPage — perfil', () => {
+  it('orienta quem recebe vale também em Configurações', async () => {
+    stubApi(baseRoutes);
+    setup();
+    expect(await screen.findByLabelText('Dia do pagamento')).toHaveAccessibleDescription(/vale.*pagamento principal/i);
+    expect(screen.getByLabelText('Salário líquido mensal')).toHaveAccessibleDescription(/some o vale/i);
+  });
+
   it('envia o perfil completo, com alocação em frações e campos não editados preservados', async () => {
     let put: unknown = null;
     stubApi({ ...baseRoutes, 'PUT /api/v1/profile': (init) => { put = JSON.parse(init.body as string); return { body: profile }; } });

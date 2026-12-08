@@ -4,6 +4,15 @@
 
 ## Estado atual
 
+- **Vale + salário (R-40), pedido do fundador em 08/12/2026 ("Pode fazer o item 1 e registrar o 2"). GO técnico; commit por tarefa.**
+  - **Achado:** o perfil aceita um só dia de pagamento, e o motor usa esse dia como fim do horizonte. Informar o dia do vale deixa de fora as obrigações até o pagamento principal, e o Saldo Livre sai otimista. Registrado como **R-40 (P0)**.
+  - **Item 1, mitigação parcial:** texto de ajuda nos campos "Dia do pagamento" e "Salário líquido mensal", no cadastro inicial (`OnboardingPage.tsx`) e em Configurações (`ProfileSettings.tsx`): informar o dia do pagamento principal e somar o vale e o restante no salário.
+  - **Item 2:** registrado no backlog (`P1`, "Várias datas de renda"), com CA mínimo; precisa de decisão de produto.
+  - **Testes vistos falhando antes da correção:** `OnboardingPage.test.tsx` e `SettingsPage.test.tsx` ("orienta quem recebe vale…", via `toHaveAccessibleDescription`). Nenhuma expectativa existente alterada.
+  - **Revisão:** não feita; a mudança é só de texto de ajuda, sem lógica.
+  - **Evidência:** 08/12/2026, America/Sao_Paulo, Linux x86_64, Node 22.22.1. SHA `fb5d99a` com esta mudança não commitada. `cd frontend && npm test && npm run lint && npm run build` (02:29): 112 testes em 18 arquivos, lint sem aviso, build ok. Backend não foi tocado; a última execução é a desta sessão às 01:24 (406 + 100, 0 falha). Limitações: sem CI. O frontend da stack local (127.0.0.1:8090) foi reconstruído e o texto novo foi conferido no bundle servido.
+  - **R-40 continua aberto:** o texto depende de a pessoa lê-lo, e o P0 bloqueia o beta até a correção.
+
 - **9º erro do teste manual: compose publicava o frontend em 0.0.0.0 por padrão, pedido pelo fundador em 08/12/2026 ("Sim"). GO técnico; commit por tarefa.**
   - **Defeito:** `docker-compose.yml` usava `${FRONTEND_BIND:-0.0.0.0}`. O app em HTTP puro, com login, senha e token, ficava acessível pela rede, e o Docker publica portas por fora do ufw.
   - **Correção:**
@@ -451,3 +460,4 @@
 | 2026-12-08 | Claude Code; sem revisão (só layout) | 7º erro do teste manual: Transações sem valores cortados no celular | GO; frontend 110 verdes; varredura CDP a 320/360/390/1280 px sem cortes |
 | 2026-12-08 | Claude Code; decisão do fundador | 8º erro do teste manual: e-mail duplicado revela cadastro | Só documental: R-14 detalhado e CA da S8-04 cobre o cadastro; R-14 segue aberto |
 | 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo) | 9º erro do teste manual: compose publica o frontend só em 127.0.0.1 por padrão | APROVADO COM RESSALVAS, todas tratadas; verificado por `docker compose config` |
+| 2026-12-08 | Claude Code; sem revisão (só texto) | R-40: orientação para quem recebe vale + registro no backlog | GO; frontend 112 verdes; R-40 (P0) aberto com mitigação parcial |

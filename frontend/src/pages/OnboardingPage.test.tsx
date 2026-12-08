@@ -19,6 +19,13 @@ function setup() {
 }
 
 describe('OnboardingPage', () => {
+  it('orienta quem recebe vale: dia do pagamento principal e salário somando vale e restante', () => {
+    stubApi({});
+    setup();
+    expect(screen.getByLabelText('Dia do pagamento')).toHaveAccessibleDescription(/vale.*pagamento principal/i);
+    expect(screen.getByLabelText('Salário líquido mensal')).toHaveAccessibleDescription(/some o vale/i);
+  });
+
   it('valida cada passo antes de avançar', async () => {
     stubApi({});
     setup();
