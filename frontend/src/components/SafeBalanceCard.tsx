@@ -115,8 +115,19 @@ export function SafeBalanceCard({ data }: { data: SafeBalanceBreakdown }) {
             {data.essentials.map((e) => (
               <li key={e.category} className="flex justify-between gap-2">
                 <span>
-                  {CATEGORY_LABELS[e.category]}: {formatBRL(e.dailyAverage)}/dia × {e.days}
-                  <span className="text-slate-400"> ({BASIS_LABELS[e.basis]})</span>
+                  {/* D-07: a conta é base × dias ÷ dias da base, arredondada só no total; a média é informativa.
+                      Sem dados, não há base: mostrar "R$ 0,00 em 30 dias" afirmaria uma janela de gasto zero. */}
+                  {e.basis === 'NO_DATA' ? (
+                    <>
+                      {CATEGORY_LABELS[e.category]}:
+                      <span className="text-slate-400"> sem dados: informe uma estimativa no seu perfil</span>
+                    </>
+                  ) : (
+                    <>
+                      {CATEGORY_LABELS[e.category]}: {formatBRL(e.baseAmount)} em {e.baseDays} dias → {e.days} dias
+                      <span className="text-slate-400"> (≈ {formatBRL(e.dailyAverage)}/dia; {BASIS_LABELS[e.basis]})</span>
+                    </>
+                  )}
                 </span>
                 <span className="tabular text-slate-300">{formatBRL(e.projected)}</span>
               </li>

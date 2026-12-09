@@ -206,19 +206,16 @@ class CycleIntegrityTest {
         return result;
     }
 
+    // A caracterização do comportamento anterior (média 3,33 × 30 = 99,90, livre 400,10) saiu da suíte com a D-07
+    // (09/12/2026, achado 7 do Codex); o resultado observado fica na MATRIX.md (M-14) e no EVIDENCIA.txt.
     @Test
-    void m14CurrentlyRoundsDailyAverageBeforeProjection() {
-        var result = thirtyDayProjection();
-        assertThat(result.essentials()).singleElement().satisfies(item ->
-                assertThat(item.dailyAverage()).isEqualByComparingTo("3.33"));
-        assertThat(result.essentialTotal()).isEqualByComparingTo("99.90");
-        assertThat(result.safeToInvest()).isEqualByComparingTo("400.10");
-    }
-
-    @Test
-    @Disabled("R-37: reproduz arredondamento antes da projeção; habilitar na S7-05")
     void m14EqualLengthProjectionPreservesTotalSpent() {
         var result = thirtyDayProjection();
+        assertThat(result.essentials()).singleElement().satisfies(item -> {
+            assertThat(item.dailyAverage()).as("informativa").isEqualByComparingTo("3.33");
+            assertThat(item.baseAmount()).isEqualByComparingTo("100.00");
+            assertThat(item.baseDays()).isEqualTo(30);
+        });
         assertThat(result.essentialTotal()).isEqualByComparingTo("100.00");
         assertThat(result.safeToInvest()).isEqualByComparingTo("400.00");
     }

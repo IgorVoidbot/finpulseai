@@ -80,6 +80,8 @@ export interface PendingBill { billId: string; name: string; dueDate: string; am
 export interface EssentialItem {
   category: TransactionCategory; dailyAverage: DecimalString; days: number; projected: DecimalString;
   basis: 'HISTORY' | 'PARTIAL_HISTORY' | 'ESTIMATE' | 'NO_DATA';
+  /** D-07: projected = baseAmount × days ÷ baseDays, arredondado só no total. dailyAverage é só informativa. */
+  baseAmount: DecimalString; baseDays: number;
 }
 
 export interface SafeBalanceBreakdown {

@@ -4,6 +4,36 @@
 
 ## Estado atual
 
+- **Achado 7 da revisão do Codex (R-37/R-04): D-07 adotada pelo fundador em 09/12/2026 (pergunta direta: "Adotar a D-07 já"). GO técnico; commit na `develop`. R-37 `Fechado`.**
+  - **Defeito:** a média diária era arredondada antes de × D. Uma estimativa de R$ 100 virava 3,33 × 30 = 99,90, então o piso da estimativa ficava R$ 0,10 abaixo do declarado (lado otimista). A meta da reserva (`PlanService.essentialMonthly`, média × 30) tinha o mesmo erro.
+  - **Correção (D-07):**
+    - `EssentialItem` ganhou `baseAmount` e `baseDays`;
+    - projeção = `normalize(base × D ÷ dias da base)` em DECIMAL128, arredondada só no total;
+    - o piso compara as taxas exatas (99,90 ÷ 30 contra 100,00 ÷ 30 empatavam em 3,33);
+    - meta da reserva = Σ base × 30 ÷ dias da base;
+    - `SafeBalanceCard` mostra "R$ 100,00 em 30 dias → 23 dias (≈ R$ 3,33/dia; base)" e, sem dados, "sem dados: informe uma estimativa no seu perfil", sem fórmula;
+    - PRD §0.7 (D-07 decidida) e §11 (linha nova; a de 2026-12-02 riscada), RISKS, MATRIX (M-14 vermelho → verde) e TASKS (S7-05).
+  - **Efeito registrado:** a projeção exata às vezes fica abaixo da antiga (ex.: 10,00 em 21 dias → 10,95 em 23, antes 11,04), porque o arredondamento da média às vezes subia. O revisor considerou aceitável sob a D-07: era acaso de arredondamento, não margem, e o piso continua cobrindo a cobertura não comprovada.
+  - **Testes vistos falhando antes da correção:**
+    - `SafeToInvestEngineTest`: `estimateFloorIsNotRoundedBeforeProjection` (76,59 → 76,67), `estimateFloorComparesExactRatesNotRoundedOnes`, `historyProjectionRoundsOnlyTheTotal` e `partialHistoryProjectionRoundsOnlyTheTotal`;
+    - `PlanIT.essentialMonthlyKeepsTheDeclaredEstimateExactly` (99,90 → 100,00);
+    - `SafeBalanceCard.test.tsx`: D-07 e "categoria sem dados não mostra uma janela de gasto zero";
+    - M-14 habilitado; `CashflowIT` confere `baseAmount` e `baseDays` no JSON.
+  - **Expectativas alteradas, com justificativa no próprio teste:**
+    - invariante `assertConsistent` (antes `projected == dailyAverage × days`);
+    - `firstMonthUsesEstimatesWithCentRounding` (766,59 → 766,67; livre 3.903,75 → 3.903,66);
+    - texto do card ("R$ 30,00/dia × 23" → "R$ 900,00 em 30 dias → 23 dias");
+    - a caracterização antiga do M-14 foi removida.
+  - **Revisão:** subagente `reviewer` (mesmo modelo, independente só de contexto), 2 rodadas.
+    - 1ª: APROVADO COM RESSALVAS. Importante: com categoria sem dados, o card mostraria "R$ 0,00 em 30 dias". Menores: status do R-37, separador na MATRIX, PRD:403, CA da S7-05, `CashflowIT` sem os campos novos. Todos tratados.
+    - 2ª: APROVADO. Ficou registrado para a S7-10: o total "R$ 0,00" de uma categoria sem dados ainda aparece (M-15/R-36, anterior a esta mudança).
+    - Precisão conferida pelo revisor: multiplicação antes da divisão, HALF_EVEN uma vez por categoria, piso válido nos ramos HISTORY e PARTIAL.
+  - **Evidência:** 09/12/2026, America/Sao_Paulo, Linux x86_64, JDK 25.0.5.1, Node 22.22.1, Docker 29.9.2. SHA `16e27d6` com esta mudança não commitada.
+    - `cd backend && ./mvnw verify` (12:13–12:15): 424 unidade (8 desabilitados) + 109 integração (14 desabilitados), 0 falha, 0 erro;
+    - `cd frontend && npm test && npm run lint && npm run build` (12:13): 121 testes, lint sem aviso, build ok.
+    - Limitações: sem CI; sem reteste manual na interface.
+  - **Pendências da revisão do Codex:** achados 8 e 9 e as ressalvas documentais restantes. O A-INV aguarda nova revisão por outro modelo.
+
 - **Achado 6 da revisão do Codex (R-03/R-04/R-34/R-38, S7-01): vermelhos deliberados que aceitariam uma correção errada, pedido do fundador em 09/12/2026 ("pode seguir"). GO técnico; commit na `develop`. Só testes e documentação, sem `src/main`.**
   - **M-08** (`StatementIdentityIT`):
     - as variantes USD e "dois STMTRS" partem de uma conta A que já aceitou um extrato BRL próprio (ACCTID 111, 2.000, preparo `accountAWithOwnStatement`), então recusar todo vínculo desconhecido não basta;
@@ -628,3 +658,4 @@
 | 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 5 do Codex (R-33): entrada decimal só como string JSON | APROVADO COM RESSALVAS → APROVADO; suíte 420 + 103 e frontend 119 verdes; R-33 resolvido tecnicamente |
 | 2026-12-09 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 4 do Codex (R-02, S7-01): M-01b, M-03b e M-04b pareados com o mesmo gasto | REPROVADO → APROVADO COM RESSALVAS, tratadas; suíte 420 + 108 verde; 2 vermelhos novos deliberados; A-INV aguarda nova revisão |
 | 2026-12-09 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 6 do Codex (S7-01): vermelhos do M-08, M-10 e M-12 sem aceitar correção errada | APROVADO COM RESSALVAS → APROVADO; suíte 421 + 108 verde |
+| 2026-12-09 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas; decisão do fundador (D-07) | Achado 7 do Codex (R-37): projeção dos essenciais arredondada só no total | APROVADO COM RESSALVAS → APROVADO; suíte 424 + 109 e frontend 121 verdes; R-37 Fechado |

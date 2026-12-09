@@ -14,6 +14,7 @@ import com.finpulse.engine.cashflow.SafeBalanceBreakdown.SafetyMarginBasis;
 import com.finpulse.engine.cashflow.SafeBalanceBreakdown.Warning;
 import com.finpulse.engine.cashflow.SafeBalanceBreakdown.WarningCode;
 import com.finpulse.transaction.TransactionCategory;
+import com.finpulse.shared.money.Money;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -112,7 +113,12 @@ class SafeToInvestEngineTest {
             assertThat(money.scale()).isEqualTo(2);
         }
         for (EssentialItem i : b.essentials()) {
-            assertThat(i.projected()).isEqualByComparingTo(i.dailyAverage().multiply(BigDecimal.valueOf(i.days())));
+            // D-07 (09/12/2026): a projeção vem da base, arredondada só no total. Antes, o invariante era
+            // projected == dailyAverage × days (decisão de 2026-12-02, revista); a média agora é só informativa.
+            assertThat(i.projected()).isEqualByComparingTo(Money.normalize(i.baseAmount()
+                    .multiply(BigDecimal.valueOf(i.days())).divide(BigDecimal.valueOf(i.baseDays()), Money.MC)));
+            assertThat(i.dailyAverage()).isEqualByComparingTo(Money.normalize(
+                    i.baseAmount().divide(BigDecimal.valueOf(i.baseDays()), Money.MC)));
         }
     }
 
@@ -273,17 +279,20 @@ class SafeToInvestEngineTest {
         s.txs.add(spend("2026-03-05", "999.00", TransactionCategory.GROCERIES));
         SafeBalanceBreakdown b = run(s);
 
-        // 1000/30 = 33,333... → 33,33 × 23 = 766,59
+        // Expectativa alterada pela D-07 (adotada pelo fundador em 09/12/2026; achado 7 do Codex, R-37): antes,
+        // 33,33 × 23 = 766,59 (média arredondada antes de × D). Agora 1000 × 23 ÷ 30 = 766,666... → 766,67, e a
+        // média 33,33 é só informativa.
         assertThat(item(b, TransactionCategory.GROCERIES).dailyAverage()).isEqualByComparingTo("33.33");
-        assertThat(item(b, TransactionCategory.GROCERIES).projected()).isEqualByComparingTo("766.59");
+        assertThat(item(b, TransactionCategory.GROCERIES).projected()).isEqualByComparingTo("766.67");
         assertThat(item(b, TransactionCategory.GROCERIES).basis()).isEqualTo(AverageBasis.ESTIMATE);
         // 300/30 = 10,00 × 23 = 230,00
         assertThat(item(b, TransactionCategory.MEALS).projected()).isEqualByComparingTo("230.00");
         assertThat(item(b, TransactionCategory.TRANSPORT).basis()).isEqualTo(AverageBasis.NO_DATA);
         assertThat(item(b, TransactionCategory.HEALTH).basis()).isEqualTo(AverageBasis.ESTIMATE);
-        // V = 996,59; B = 99,659 → 99,66 (HALF_EVEN); total 1096,25 → 5000 − 1096,25 = 3903,75
-        assertThat(b.safetyMargin()).isEqualByComparingTo("99.66");
-        assertThat(b.safeToInvest()).isEqualByComparingTo("3903.75");
+        // V = 996,67; B = 99,667 → 99,67 (HALF_EVEN); total 1096,34 → 5000 − 1096,34 = 3903,66
+        // (antes da D-07: V = 996,59, B = 99,66, livre 3903,75).
+        assertThat(b.safetyMargin()).isEqualByComparingTo("99.67");
+        assertThat(b.safeToInvest()).isEqualByComparingTo("3903.66");
         assertThat(codes(b)).containsExactly(WarningCode.SHORT_HISTORY, WarningCode.MISSING_ESTIMATE);
     }
 
@@ -307,6 +316,56 @@ class SafeToInvestEngineTest {
         assertThat(item(b, TransactionCategory.GROCERIES).basis()).isEqualTo(AverageBasis.ESTIMATE);
         assertThat(b.warnings()).singleElement().satisfies(w -> assertThat(w.message())
                 .contains("27 dias").contains("usamos a estimativa"));
+    }
+
+    // --- D-07 (adotada pelo fundador em 09/12/2026; achado 7 do Codex, R-37) ------------------------------------
+    // Projeção = normalize(base × D ÷ dias da base), com arredondamento só no total. A média diária é informativa.
+    // Cenário padrão: hoje 10/03/2026, salário dia 5 antecipado para 02/04 (Sexta-feira Santa) → D = 23.
+
+    @Test
+    void estimateFloorIsNotRoundedBeforeProjection() {
+        Scenario s = new Scenario(); // histórico completo
+        s.estimates.put(TransactionCategory.GROCERIES, new BigDecimal("100.00"));
+        s.txs.add(spend("2026-03-01", "30.00", TransactionCategory.GROCERIES));
+        SafeBalanceBreakdown b = run(s);
+        // Piso: 100,00 × 23 ÷ 30 = 76,666... → 76,67. Antes: 3,33 × 23 = 76,59 (R$ 0,08 abaixo do declarado).
+        assertThat(item(b, TransactionCategory.GROCERIES).projected()).isEqualByComparingTo("76.67");
+        assertThat(item(b, TransactionCategory.GROCERIES).basis()).isEqualTo(AverageBasis.ESTIMATE);
+        assertThat(item(b, TransactionCategory.GROCERIES).dailyAverage()).as("informativa").isEqualByComparingTo("3.33");
+    }
+
+    @Test
+    void estimateFloorComparesExactRatesNotRoundedOnes() {
+        Scenario s = new Scenario();
+        s.estimates.put(TransactionCategory.GROCERIES, new BigDecimal("100.00"));
+        s.txs.add(spend("2026-03-01", "99.90", TransactionCategory.GROCERIES));
+        SafeBalanceBreakdown b = run(s);
+        // Histórico 99,90 ÷ 30 = 3,33/dia; estimativa 100,00 ÷ 30 = 3,333.../dia. Arredondadas, empatam e o histórico
+        // ficava (3,33 × 23 = 76,59). Exatas, a estimativa é maior: 100,00 × 23 ÷ 30 = 76,67.
+        assertThat(item(b, TransactionCategory.GROCERIES).basis()).isEqualTo(AverageBasis.ESTIMATE);
+        assertThat(item(b, TransactionCategory.GROCERIES).projected()).isEqualByComparingTo("76.67");
+    }
+
+    @Test
+    void historyProjectionRoundsOnlyTheTotal() {
+        Scenario s = new Scenario();
+        s.txs.add(spend("2026-03-01", "100.00", TransactionCategory.GROCERIES));
+        SafeBalanceBreakdown b = run(s);
+        // 100,00 × 23 ÷ 30 = 76,666... → 76,67. Antes: 3,33 × 23 = 76,59.
+        assertThat(item(b, TransactionCategory.GROCERIES).projected()).isEqualByComparingTo("76.67");
+        assertThat(item(b, TransactionCategory.GROCERIES).basis()).isEqualTo(AverageBasis.HISTORY);
+    }
+
+    @Test
+    void partialHistoryProjectionRoundsOnlyTheTotal() {
+        Scenario s = new Scenario();
+        s.historyStart = LocalDate.of(2026, 2, 18); // 18/02 a 10/03 = 21 dias
+        s.txs.add(spend("2026-03-01", "10.00", TransactionCategory.GROCERIES));
+        SafeBalanceBreakdown b = run(s);
+        // 10,00 × 23 ÷ 21 = 10,952... → 10,95. Antes: 0,48 × 23 = 11,04 (o arredondamento da média ia para cima).
+        assertThat(item(b, TransactionCategory.GROCERIES).projected()).isEqualByComparingTo("10.95");
+        assertThat(item(b, TransactionCategory.GROCERIES).dailyAverage()).as("informativa").isEqualByComparingTo("0.48");
+        assertThat(item(b, TransactionCategory.GROCERIES).basis()).isEqualTo(AverageBasis.PARTIAL_HISTORY);
     }
 
     @Test

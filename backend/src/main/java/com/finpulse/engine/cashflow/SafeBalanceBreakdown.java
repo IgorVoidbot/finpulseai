@@ -37,11 +37,13 @@ public record SafeBalanceBreakdown(
     }
 
     /**
-     * Projeção de uma categoria essencial: {@code projected = dailyAverage × days} (média já arredondada para
-     * centavos, para que a conta seja reproduzível pelo usuário).
+     * Projeção de uma categoria essencial (D-07): {@code projected = normalize(baseAmount × days ÷ baseDays)}, com
+     * arredondamento só no total. {@code baseAmount} é o gasto líquido na janela do histórico ou a estimativa mensal,
+     * e {@code baseDays} é o tamanho dessa janela (30 para a estimativa). {@code dailyAverage} é só informativa
+     * (≈ {@code baseAmount ÷ baseDays}, arredondada) e não entra na conta.
      */
     public record EssentialItem(TransactionCategory category, BigDecimal dailyAverage, int days,
-            BigDecimal projected, AverageBasis basis) {
+            BigDecimal projected, AverageBasis basis, BigDecimal baseAmount, int baseDays) {
     }
 
     public enum AverageBasis {

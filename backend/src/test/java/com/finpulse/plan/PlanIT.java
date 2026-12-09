@@ -23,11 +23,16 @@ class PlanIT extends AbstractIntegrationTest {
     }
 
     private String userWith(String checking, String reserve) throws Exception {
+        return userWith(checking, reserve, "900.00");
+    }
+
+    private String userWith(String checking, String reserve, String groceriesMonthly) throws Exception {
         String bearer = registerUser();
         mvc.perform(put("/api/v1/profile").header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json("{'netSalary':'4500.00','payday':5,'estimateGroceriesMonthly':'900.00',"
-                                + "'estimateMealsMonthly':'0','estimateTransportMonthly':'0','estimateHealthMonthly':'0'}")))
+                        .content(json("{'netSalary':'4500.00','payday':5,'estimateGroceriesMonthly':'%s',"
+                                + "'estimateMealsMonthly':'0','estimateTransportMonthly':'0','estimateHealthMonthly':'0'}",
+                                groceriesMonthly)))
                 .andExpect(status().isOk());
         createAccount(bearer, json("{'name':'Corrente','type':'CHECKING','balance':'%s'}", checking));
         if (reserve != null) {
@@ -43,6 +48,15 @@ class PlanIT extends AbstractIntegrationTest {
 
     private static BigDecimal dec(String body, String path) {
         return new BigDecimal((String) JsonPath.read(body, path));
+    }
+
+    /** D-07 (09/12/2026, achado 7 do Codex): a meta da reserva não arredonda a média diária antes de × 30. */
+    @Test
+    void essentialMonthlyKeepsTheDeclaredEstimateExactly() throws Exception {
+        String body = plan(userWith("2000.00", null, "100.00"), "");
+        // 100,00 ÷ 30 × 30 = 100,00. Antes: 3,33 × 30 = 99,90 (meta da reserva 299,70 em vez de 300,00).
+        assertThat(dec(body, "$.plan.essentialMonthly")).isEqualByComparingTo("100.00");
+        assertThat(dec(body, "$.plan.reserveTarget")).isEqualByComparingTo("300.00");
     }
 
     @Test

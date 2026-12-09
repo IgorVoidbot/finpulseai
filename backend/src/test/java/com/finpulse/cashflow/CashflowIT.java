@@ -114,6 +114,9 @@ class CashflowIT extends AbstractIntegrationTest {
         assertThat((String) JsonPath.read(afterTx, "$.availableBalance")).isEqualTo("6000.00");
         assertThat((String) JsonPath.read(afterTx, "$.essentials[0].basis")).isEqualTo("ESTIMATE");
         assertThat((String) JsonPath.read(afterTx, "$.essentials[0].dailyAverage")).isEqualTo("30.00");
+        // D-07: a base da projeção sai na API (decimal como string) para a interface mostrar a conta.
+        assertThat((String) JsonPath.read(afterTx, "$.essentials[0].baseAmount")).isEqualTo("900.00");
+        assertThat((Integer) JsonPath.read(afterTx, "$.essentials[0].baseDays")).isEqualTo(30);
         assertThat(afterTx).contains("PARTIAL_HISTORY").doesNotContain("SHORT_HISTORY");
     }
 

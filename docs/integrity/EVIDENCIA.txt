@@ -168,3 +168,8 @@ StatementIdentityIT: 8 testes, 4 falhas (USD: esperado 2000.00, foi 100.00; dois
 CycleIntegrityTest: 20 execuções, 11 falhas (M-12 base: HISTORY nos 3 casos; M-12 valor, novo: 500.00/440.00/470.00
   onde se esperava null; M-13 x3; M-14: 99.90; M-15: 500.00).
 Todas as caracterizações verdes.
+
+== D-07 (09/12/2026, Claude Code; achado 7 do Codex) ==
+M-14 passou a verde. Comportamento anterior registrado acima e na MATRIX: média 3.33 × 30 = 99.90, livre 400.10
+(caracterização removida da suíte nesta tarefa). SHA 16e27d6 com a mudança não commitada.
+cd backend && ./mvnw verify (12:13-12:15): 424 unidade (8 desabilitados) + 109 integração (14 desabilitados), 0 falha.

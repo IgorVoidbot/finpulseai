@@ -197,12 +197,14 @@ public class PlanService {
     }
 
     /**
-     * Gasto essencial mensal para a meta da reserva = Σ médias diárias essenciais × 30 + contas fixas ativas.
+     * Gasto essencial mensal para a meta da reserva = Σ (base × 30 ÷ dias da base) das categorias essenciais +
+     * contas fixas ativas, arredondado só no total (D-07: a média diária arredondada não entra na conta).
      * Sem nenhum dado, usa o salário líquido (conservador: a reserva nunca fica com meta zero).
      */
     private BigDecimal essentialMonthly(SafeBalanceBreakdown balance, UUID userId, FinancialProfile profile) {
-        BigDecimal variable = balance.essentials().stream().map(SafeBalanceBreakdown.EssentialItem::dailyAverage)
-                .reduce(BigDecimal.ZERO, BigDecimal::add).multiply(DAYS_PER_MONTH);
+        BigDecimal variable = balance.essentials().stream()
+                .map(e -> e.baseAmount().multiply(DAYS_PER_MONTH).divide(BigDecimal.valueOf(e.baseDays()), Money.MC))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal fixed = bills.findAllByUserIdAndActiveTrue(userId).stream().map(RecurringBill::getAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal total = Money.normalize(variable.add(fixed));

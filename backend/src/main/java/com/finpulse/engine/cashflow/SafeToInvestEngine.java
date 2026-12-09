@@ -205,37 +205,46 @@ public final class SafeToInvestEngine {
             if (!in.essentialCategories().contains(category)) {
                 continue;
             }
-            BigDecimal daily;
+            // D-07: a projeção sai de base × D ÷ dias da base, arredondada uma vez no total (R-37).
+            BigDecimal base;
+            int baseDays;
             AverageBasis itemBasis = basis;
             if (basis == AverageBasis.ESTIMATE) {
                 BigDecimal estimate = in.monthlyEstimates().get(category);
+                baseDays = FULL_HISTORY_DAYS;
                 if (estimate == null) {
                     itemBasis = AverageBasis.NO_DATA;
-                    daily = Money.ZERO;
+                    base = Money.ZERO;
                     warnings.add(new Warning(WarningCode.MISSING_ESTIMATE,
                             "Sem histórico nem estimativa para " + label(category)
                                     + ". Informe uma estimativa no seu perfil.", null));
                 } else {
-                    daily = Money.normalize(estimate.divide(divisor, Money.MC));
+                    base = estimate;
                 }
             } else {
-                BigDecimal spent = spent(in.transactions(), category, windowStart, today);
-                daily = Money.normalize(spent.divide(divisor, Money.MC));
+                base = spent(in.transactions(), category, windowStart, today);
+                baseDays = divisor.intValueExact();
                 // R-04/R-38, mitigação até a S7-05: a cobertura do histórico não é comprovada (um extrato com uma
                 // transação antiga abre a janela sem provar que os gastos do período foram registrados). Na dúvida,
-                // menos Saldo Livre: a média do histórico nunca fica abaixo da estimativa declarada.
+                // menos Saldo Livre: a média do histórico nunca fica abaixo da estimativa declarada. As taxas são
+                // comparadas exatas (sem arredondar), senão 99,90 ÷ 30 e 100,00 ÷ 30 empatariam em 3,33.
                 BigDecimal estimate = in.monthlyEstimates().get(category);
                 if (estimate != null) {
-                    BigDecimal estimatedDaily = Money.normalize(estimate.divide(THIRTY, Money.MC));
-                    if (estimatedDaily.compareTo(daily) > 0) {
-                        daily = estimatedDaily;
+                    BigDecimal estimatedRate = estimate.divide(THIRTY, Money.MC);
+                    BigDecimal historyRate = base.divide(divisor, Money.MC);
+                    if (estimatedRate.compareTo(historyRate) > 0) {
+                        base = estimate;
+                        baseDays = FULL_HISTORY_DAYS;
                         itemBasis = AverageBasis.ESTIMATE;
                         estimateFloorApplied = true;
                     }
                 }
             }
-            BigDecimal projected = Money.normalize(daily.multiply(BigDecimal.valueOf(days)));
-            items.add(new EssentialItem(category, daily, days, projected, itemBasis));
+            BigDecimal baseDaysDecimal = BigDecimal.valueOf(baseDays);
+            BigDecimal daily = Money.normalize(base.divide(baseDaysDecimal, Money.MC));
+            BigDecimal projected = Money.normalize(
+                    base.multiply(BigDecimal.valueOf(days)).divide(baseDaysDecimal, Money.MC));
+            items.add(new EssentialItem(category, daily, days, projected, itemBasis, Money.normalize(base), baseDays));
         }
         if (basis == AverageBasis.PARTIAL_HISTORY) {
             warnings.add(new Warning(WarningCode.PARTIAL_HISTORY,

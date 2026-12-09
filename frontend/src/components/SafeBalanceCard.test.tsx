@@ -23,9 +23,37 @@ describe('SafeBalanceCard', () => {
     expect(details.open).toBe(false);
     await userEvent.click(summary);
     expect(details.open).toBe(true);
-    const mercado = within(details).getByText(/Mercado: R\$ 30,00\/dia × 23/).closest('li') as HTMLElement;
+    // D-07 (09/12/2026): a conta mostrada é a base em inteiros (R$ 900,00 em 30 dias → 23 dias); antes era
+    // "R$ 30,00/dia × 23", com a média arredondada entrando na conta.
+    const mercado = within(details).getByText(/Mercado: R\$ 900,00 em 30 dias → 23 dias/).closest('li') as HTMLElement;
+    expect(mercado).toHaveTextContent('≈ R$ 30,00/dia');
     expect(mercado).toHaveTextContent('média dos últimos 30 dias');
     expect(mercado).toHaveTextContent('R$ 690,00');
+  });
+
+  it('categoria sem dados não mostra uma janela de gasto zero', async () => {
+    render(<SafeBalanceCard data={breakdown({
+      essentials: [{ category: 'TRANSPORT', dailyAverage: '0.00', days: 23, projected: '0.00', basis: 'NO_DATA',
+        baseAmount: '0.00', baseDays: 30 }],
+    })} />);
+    await userEvent.click(screen.getByText(/Gastos essenciais/));
+    const item = screen.getByText(/Transporte:/).closest('li') as HTMLElement;
+    expect(item).toHaveTextContent('sem dados: informe uma estimativa no seu perfil');
+    expect(item).not.toHaveTextContent('em 30 dias');
+    expect(item).not.toHaveTextContent('/dia');
+  });
+
+  it('D-07: o total da categoria não vem da média arredondada (R$ 100,00 em 30 dias → R$ 76,67 em 23)', async () => {
+    render(<SafeBalanceCard data={breakdown({
+      essentials: [{ category: 'GROCERIES', dailyAverage: '3.33', days: 23, projected: '76.67', basis: 'ESTIMATE',
+        baseAmount: '100.00', baseDays: 30 }],
+    })} />);
+    await userEvent.click(screen.getByText(/Gastos essenciais/));
+    const item = screen.getByText(/Mercado: R\$ 100,00 em 30 dias → 23 dias/).closest('li') as HTMLElement;
+    expect(item).toHaveTextContent('≈ R$ 3,33/dia');
+    expect(item).toHaveTextContent('sua estimativa');
+    expect(item).toHaveTextContent('R$ 76,67');
+    expect(item).not.toHaveTextContent('× 23');
   });
 
   it('renderiza déficit, fatura aberta e saldo desatualizado, do mais grave ao mais leve', () => {
