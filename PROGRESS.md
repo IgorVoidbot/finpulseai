@@ -4,6 +4,24 @@
 
 ## Estado atual
 
+- **Achado 8 da revisão do Codex: resumo de Transações com as contas indisponíveis, pedido do fundador em 09/12/2026 ("Pode seguir"). GO técnico; commit na `develop`. Só frontend.**
+  - **Defeito:** `hasCard = Boolean(accounts.data?.some(...))` tratava "contas não carregadas ou com erro" como "sem cartão", e o pagamento de fatura voltava a contar como entrada e saída.
+  - **Correção:**
+    - `summarize(items, hasCard: boolean | null)`: com `null` e algum pagamento de fatura na lista, Entradas e Saídas ficam indeterminadas ("—", e "indeterminado" para leitor de tela); sem pagamento de fatura, o resumo continua calculável;
+    - contas já carregadas (inclusive em cache depois de uma atualização que falhou) bastam;
+    - com erro e sem cache, o aviso curto traz o botão "Tentar de novo" (`refetch`, sem perder busca e filtros).
+  - **Testes:**
+    - vistos falhando antes da correção: `transactions.test.ts`, com `null` e pagamento de fatura; `TransactionsPage.test.tsx`, contas com 503 e pagamento de fatura;
+    - corretos já antes (sem pagamento de fatura): um em cada arquivo;
+    - novo, depois da revisão: contas carregando → indeterminado, sem mensagem de erro;
+    - nenhuma expectativa existente alterada.
+  - **Revisão:** subagente `reviewer` (mesmo modelo, independente só de contexto). APROVADO na 1ª rodada, com menores: cache × `isSuccess`, acessibilidade do "—", aviso e retentativa, teste do carregamento. Todos aplicados, e o APROVADO foi mantido na confirmação. Os 2 menores opcionais da confirmação (foco visível e botão desabilitado durante a nova tentativa) também foram aplicados.
+  - **Evidência:** 09/12/2026, America/Sao_Paulo, Linux x86_64, Node 22.22.1. SHA `a0777cc` com esta mudança não commitada.
+    - `cd frontend && npm test && npm run lint && npm run build` (12:42): 126 testes em 18 arquivos, lint sem aviso, build ok.
+    - Backend não tocado; a última execução foi nesta sessão (12:13–12:15), com o mesmo código do backend: 424 + 109, 0 falha.
+    - Limitações: sem CI; sem reteste manual na interface.
+  - **Pendências da revisão do Codex:** achado 9 (checklist do G1 sem o R-40) e as ressalvas documentais restantes.
+
 - **Achado 7 da revisão do Codex (R-37/R-04): D-07 adotada pelo fundador em 09/12/2026 (pergunta direta: "Adotar a D-07 já"). GO técnico; commit na `develop`. R-37 `Fechado`.**
   - **Defeito:** a média diária era arredondada antes de × D. Uma estimativa de R$ 100 virava 3,33 × 30 = 99,90, então o piso da estimativa ficava R$ 0,10 abaixo do declarado (lado otimista). A meta da reserva (`PlanService.essentialMonthly`, média × 30) tinha o mesmo erro.
   - **Correção (D-07):**
@@ -660,3 +678,4 @@
 | 2026-12-09 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 4 do Codex (R-02, S7-01): M-01b, M-03b e M-04b pareados com o mesmo gasto | REPROVADO → APROVADO COM RESSALVAS, tratadas; suíte 420 + 108 verde; 2 vermelhos novos deliberados; A-INV aguarda nova revisão |
 | 2026-12-09 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 6 do Codex (S7-01): vermelhos do M-08, M-10 e M-12 sem aceitar correção errada | APROVADO COM RESSALVAS → APROVADO; suíte 421 + 108 verde |
 | 2026-12-09 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas; decisão do fundador (D-07) | Achado 7 do Codex (R-37): projeção dos essenciais arredondada só no total | APROVADO COM RESSALVAS → APROVADO; suíte 424 + 109 e frontend 121 verdes; R-37 Fechado |
+| 2026-12-09 | Claude Code; revisor subagente `reviewer` (mesmo modelo) | Achado 8 do Codex: resumo de Transações indeterminado sem a lista de contas | APROVADO (menores aplicados); frontend 126 verdes; backend inalterado |

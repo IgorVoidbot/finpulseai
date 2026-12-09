@@ -50,7 +50,9 @@ export function TransactionsPage() {
     const needle = normalize(term);
     return content.filter((t) => normalize(t.description).includes(needle));
   }, [list.data, searching, term]);
-  const hasCard = Boolean(accounts.data?.some((a) => a.type === 'CREDIT_CARD'));
+  // Desconhecido não é "sem cartão": sem a lista de contas, o resumo não decide sobre o pagamento de fatura. Contas já
+  // carregadas (mesmo com uma atualização posterior falhando) bastam, coerente com o seletor de conta abaixo.
+  const hasCard = accounts.data !== undefined ? accounts.data.some((a) => a.type === 'CREDIT_CARD') : null;
   const summary = useMemo(() => summarize(visible, hasCard), [visible, hasCard]);
 
   const recategorize = useMutation({
@@ -82,18 +84,29 @@ export function TransactionsPage() {
       <section aria-label="Resumo" className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
         {[
           { label: 'Transações', value: String(summary.count), tone: 'text-slate-50', testid: 'summary-count' },
-          { label: 'Entradas', value: formatBRL(summary.inflows), tone: 'text-emerald-300', testid: 'summary-in' },
-          { label: 'Saídas', value: formatBRL(summary.outflows), tone: 'text-rose-200', testid: 'summary-out' },
+          { label: 'Entradas', value: summary.inflows === null ? null : formatBRL(summary.inflows), tone: 'text-emerald-300', testid: 'summary-in' },
+          { label: 'Saídas', value: summary.outflows === null ? null : formatBRL(summary.outflows), tone: 'text-rose-200', testid: 'summary-out' },
         ].map((s) => (
           <div key={s.label} className={`${GLASS} flex items-baseline justify-between gap-3 px-4 py-2.5 sm:block sm:p-4`}>
             <p className="text-xs text-slate-400">{s.label}</p>
-            <p data-testid={s.testid} className={`min-w-0 break-words text-right text-base font-semibold sm:mt-1 sm:text-left sm:text-lg tabular ${s.tone}`}>{s.value}</p>
+            <p data-testid={s.testid} className={`min-w-0 break-words text-right text-base font-semibold sm:mt-1 sm:text-left sm:text-lg tabular ${s.tone}`}>
+              {s.value ?? <><span aria-hidden>—</span><span className="sr-only">indeterminado</span></>}
+            </p>
           </div>
         ))}
         <p className="text-xs text-slate-400 sm:col-span-3 sm:-mt-1">
           {searching ? 'Resultados da busca' : 'Página atual'}{filtered ? ', com os filtros aplicados' : ''}.
           {summary.billPayments > 0
             && ` ${plural(summary.billPayments, 'pagamento de fatura fica', 'pagamentos de fatura ficam')} fora de Entradas e Saídas (movimento entre suas contas); os gastos são as compras do cartão.`}
+          {summary.inflows === null && accounts.isError && (
+            <>
+              {' Não foi possível carregar suas contas, então não dá para saber se os pagamentos de fatura contam. '}
+              <button type="button" onClick={() => void accounts.refetch()} disabled={accounts.isFetching}
+                className="font-medium text-emerald-300 underline underline-offset-2 hover:text-emerald-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 disabled:opacity-60">
+                Tentar de novo
+              </button>
+            </>
+          )}
         </p>
       </section>
 

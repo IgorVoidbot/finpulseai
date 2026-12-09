@@ -28,6 +28,15 @@ describe('summarize', () => {
       .toEqual({ count: 2, inflows: '0.00', outflows: '0.00', billPayments: 2 });
   });
 
+  it('sem saber se há cartão (contas indisponíveis), pagamento de fatura deixa Entradas e Saídas indeterminadas', () => {
+    expect(summarize(mixed, null)).toEqual({ count: 4, inflows: null, outflows: null, billPayments: 0 });
+  });
+
+  it('sem saber se há cartão, mas sem pagamento de fatura, o resumo é calculável', () => {
+    expect(summarize([tx('4500.00', 'INCOME'), tx('-1000.00', 'SHOPPING', 'card')], null))
+      .toEqual({ count: 2, inflows: '4500.00', outflows: '1000.00', billPayments: 0 });
+  });
+
   it('sem pagamento de fatura, soma entradas e saídas em centavos exatos', () => {
     expect(summarize([tx('0.10', 'INCOME'), tx('0.20', 'OTHER'), tx('-0.30', 'GROCERIES')], true))
       .toEqual({ count: 3, inflows: '0.30', outflows: '0.30', billPayments: 0 });

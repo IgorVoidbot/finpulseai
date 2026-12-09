@@ -117,6 +117,57 @@ describe('TransactionsPage', () => {
     expect(screen.getByTestId('summary-count')).toHaveTextContent('4');
   });
 
+  // Achado 8 da revisão do Codex (08/12/2026): com GET /accounts falhando, hasCard virava false e o pagamento de
+  // fatura voltava a contar como entrada e saída. Sem saber se há cartão, Entradas e Saídas ficam indeterminadas.
+  it('contas indisponíveis com pagamento de fatura na lista: Entradas e Saídas indeterminadas, com o motivo', async () => {
+    stubApi({
+      'GET /api/v1/accounts': { status: 503, body: { detail: 'indisponível' } },
+      'GET /api/v1/transactions': () => ({ body: page([
+        tx('t1', 'PAGTO SALARIO', '4500.00', 'INCOME'), tx('t2', 'LOJA', '-1000.00', 'SHOPPING'),
+        tx('t3', 'PAGTO FATURA', '-1000.00', 'CREDIT_CARD_PAYMENT'), tx('t4', 'PAGAMENTO RECEBIDO', '1000.00', 'CREDIT_CARD_PAYMENT'),
+      ]) }),
+    });
+    renderWithProviders(<TransactionsPage />);
+    await screen.findByRole('list', { name: 'Lista de transações' });
+    expect(await screen.findByText(/Não foi possível carregar suas contas/)).toBeInTheDocument();
+    expect(within(screen.getByTestId('summary-in')).getByText('—')).toBeInTheDocument();
+    expect(screen.getByTestId('summary-in')).toHaveTextContent('indeterminado'); // leitor de tela
+    expect(screen.getByTestId('summary-out')).toHaveTextContent('indeterminado');
+    expect(screen.getByTestId('summary-in')).not.toHaveTextContent('R$');
+    expect(screen.getByTestId('summary-count')).toHaveTextContent('4');
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument();
+  });
+
+  it('contas ainda carregando com pagamento de fatura: indeterminado, sem mensagem de erro', async () => {
+    const fetchMock = stubApi({
+      'GET /api/v1/transactions': () => ({ body: page([
+        tx('t1', 'PAGTO SALARIO', '4500.00', 'INCOME'), tx('t3', 'PAGTO FATURA', '-1000.00', 'CREDIT_CARD_PAYMENT'),
+      ]) }),
+    });
+    const routed = fetchMock.getMockImplementation()!;
+    // As contas nunca respondem: o resumo não pode tratar "ainda não sei" como "não há cartão".
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      url.split('?')[0] === '/api/v1/accounts' ? new Promise<Response>(() => {}) : routed(url, init));
+    renderWithProviders(<TransactionsPage />);
+    await screen.findByRole('list', { name: 'Lista de transações' });
+    expect(screen.getByTestId('summary-out')).toHaveTextContent('indeterminado');
+    expect(screen.queryByText(/Não foi possível carregar suas contas/)).not.toBeInTheDocument();
+  });
+
+  it('contas indisponíveis sem pagamento de fatura na lista: o resumo não depende do cartão', async () => {
+    stubApi({
+      'GET /api/v1/accounts': { status: 503, body: { detail: 'indisponível' } },
+      'GET /api/v1/transactions': () => ({ body: page([
+        tx('t1', 'PAGTO SALARIO', '4500.00', 'INCOME'), tx('t2', 'LOJA', '-1000.00', 'SHOPPING'),
+      ]) }),
+    });
+    renderWithProviders(<TransactionsPage />);
+    await screen.findByRole('list', { name: 'Lista de transações' });
+    expect(await screen.findByTestId('summary-in')).toHaveTextContent('R$ 4.500,00');
+    expect(screen.getByTestId('summary-out')).toHaveTextContent('R$ 1.000,00');
+    expect(screen.queryByText(/Não foi possível carregar suas contas/)).not.toBeInTheDocument();
+  });
+
   it('sem cartão cadastrado, o pagamento de fatura continua como saída e não há aviso', async () => {
     stubApi({
       'GET /api/v1/accounts': { body: accounts },

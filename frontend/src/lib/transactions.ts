@@ -29,8 +29,13 @@ export function sumCents(values: string[]): string {
  * Resumo da tela. Com um cartão cadastrado, pagamento de fatura (CREDIT_CARD_PAYMENT) fica fora de entradas e saídas:
  * é movimento entre as contas do próprio usuário, e o gasto são as compras do cartão (mesmo critério do
  * CardInvoiceCalculator). Sem cartão cadastrado, o pagamento é o único registro do gasto e continua como saída.
+ * Com {@code hasCard} desconhecido ({@code null}: contas ainda não carregadas ou indisponíveis), um pagamento de fatura
+ * na lista torna Entradas e Saídas indeterminadas ({@code null}): qualquer número seria um palpite (PRD §12.2).
  */
-export function summarize(items: Transaction[], hasCard: boolean) {
+export function summarize(items: Transaction[], hasCard: boolean | null) {
+  if (hasCard === null && items.some((t) => t.category === 'CREDIT_CARD_PAYMENT')) {
+    return { count: items.length, inflows: null, outflows: null, billPayments: 0 };
+  }
   const counted = hasCard ? items.filter((t) => t.category !== 'CREDIT_CARD_PAYMENT') : items;
   const inflows = counted.filter((t) => signOf(t.amount) > 0).map((t) => t.amount);
   const outflows = counted.filter((t) => signOf(t.amount) < 0).map((t) => t.amount.replace('-', ''));
