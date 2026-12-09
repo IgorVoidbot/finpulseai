@@ -123,6 +123,7 @@ Objetivo: o Saldo Livre nunca sai otimista por defeito de dados, nunca é aprese
 - [ ] **S7-02** Modelo temporal do saldo + registro de ajustes (migration nova).
   - **Dep.:** A-INV, ADR-001 aprovada, D-01. **Risco:** R-01, R-08.
   - **CA:** RF-I1, RF-I2 e RF-I8 atendidos; `Account` passa a usar o `Clock` injetável em vez de `Instant.now()`; saldo legado migrado como `LEGACY_UNKNOWN`, sem confiança inventada; M-05 e M-06 verdes; lock e ordem de lock da S6-03 preservados; `UserDeletionIT` cobre a nova tabela; devolver `balanceAdjusted` no `POST /transactions` (item do backlog).
+  - **Nota (09/12/2026, revisão do achado 6):** os ITs da S7-01 recolocam `balance_updated_at` via JDBC (`AbstractIntegrityIT`, `StatementIdentityIT`); revisar esses `update` diretos quando a origem e o instante do saldo passarem a ser registrados.
 
 - [x] **S7-12** *(novo)* Atualização de conta sem sobrescrever o saldo. *(Claude Code, 06/12/2026; D-08 adotada como proposta na ADR-001; evidência no PROGRESS.)* Reaberta em 08/12/2026 pela revisão do Codex CLI (onboarding confirmava saldo antigo com versão nova; renomear cartão restaurava vencimento antigo; `balance` aceito como número JSON) e **concluída de novo no mesmo dia** (commits do onboarding, da edição parcial e da entrada decimal estrita). Ver PROGRESS.
   - **Dep.:** A-INV, decisão da D-08 na ADR-001; pode andar junto com a S7-02. **Risco:** R-33.
@@ -138,16 +139,18 @@ Objetivo: o Saldo Livre nunca sai otimista por defeito de dados, nunca é aprese
 
 - [ ] **S7-04** Deduplicação semântica entre fontes (manual × CSV × OFX).
   - **Dep.:** S7-02, S7-03, S7-13. **Risco:** R-03.
-  - **Nota (09/12/2026):** habilitar o M-04b (`BalanceReferenceIT.m04PairedLaterStatementWithoutTheExpenseKeepsIt`) e manter o controle M-03b verde.
+  - **Nota (09/12/2026):** ao habilitar os vermelhos do M-10, aceitar também F maior que o esperado ou indeterminado com motivo, se o casamento for ambíguo (L3; pendência da MATRIX). Habilitar o M-04b (`BalanceReferenceIT.m04PairedLaterStatementWithoutTheExpenseKeepsIt`) e manter o controle M-03b verde.
   - **CA:** RF-I4 atendido; regra determinística documentada (mesma conta, valor exato, janela de datas, no máximo uma correspondência); casamento ambíguo **não** é automático e vira o motivo L3; compras legítimas idênticas preservadas (M-11); pagamentos e estornos de cartão duplicados não reduzem a fatura duas vezes (M-10); efeitos conferidos em saldo, histórico e faturas.
 
 - [ ] **S7-05** Cobertura comprovada do histórico e precisão da projeção.
   - **Dep.:** S7-03, D-07. **Risco:** R-04, R-37, R-38.
   - **Nota (06/12/2026):** já existe a mitigação "estimativa declarada como piso" (PRD §11). A S7-05 decide se mantém ou remove o piso; os textos de ajuda do onboarding e de Configurações mudam junto. Pendente da revisão: o aviso no ramo HISTORY (30 dias ou mais) não menciona o piso; cada item mostra "sua estimativa".
-  - **CA:** RF-I5 e RF-I12 atendidos; cobertura registrada por conta, fonte e intervalo (ex.: período declarado por cada extrato importado, entre `DTSTART` e `DTEND` no OFX ou declarado pelo usuário no CSV), com lacunas explícitas; lançamentos manuais esparsos **não** comprovam cobertura; cobertura insuficiente → motivo de confiança (I3/L2); M-12 e M-14 verdes (R$ 100,00 → R$ 100,00); exibição auditável conforme a D-07; a decisão de 2026-12-02 sobre arredondamento é revista no PRD §11; o motor continua puro e com as bordas do §6.2.4.
+  - **Nota (09/12/2026, achado 6 do Codex):** habilitar `CycleIntegrityTest.m12CannotClaimFullHistoryWithoutProvenCoverage` (base ≠ HISTORY) e acrescentar nele o código de motivo de cobertura definido aqui. O par `m12UnprovenCoverageRequiresIndeterminateAmount` (valor indeterminado) é da S7-10.
+  - **CA:** RF-I5 e RF-I12 atendidos; cobertura registrada por conta, fonte e intervalo (ex.: período declarado por cada extrato importado, entre `DTSTART` e `DTEND` no OFX ou declarado pelo usuário no CSV), com lacunas explícitas; lançamentos manuais esparsos **não** comprovam cobertura; cobertura insuficiente → motivo de confiança (I3/L2); M-14 verde (R$ 100,00 → R$ 100,00); M-12 da base verde (`m12CannotClaimFullHistoryWithoutProvenCoverage`; o do valor indeterminado fica verde na S7-10); exibição auditável conforme a D-07; a decisão de 2026-12-02 sobre arredondamento é revista no PRD §11; o motor continua puro e com as bordas do §6.2.4.
 
 - [ ] **S7-07** Obrigações vencidas, acumuladas e alteradas.
   - **Dep.:** S7-02. **Risco:** R-07.
+  - **Nota (09/12/2026):** ao habilitar os vermelhos do M-13, aceitar também F maior que o esperado ou indeterminado com motivo, em obrigação incerta (L4; pendência da MATRIX).
   - **CA:** RF-I6 atendido. Hoje contas fixas são modelos sem ocorrência persistida e somem por gerar ocorrências só a partir de `cycleStart`; faturas somem por `cycleStart` e por `ABSORBER_LOOKBACK_DAYS = 40`, além da janela de 150 dias das transações. A tarefa cria **ocorrências persistidas** de obrigação (migration própria, na ordem acima) com estado (aberta, paga, parcial, dispensada), para que obrigações em aberto não dependam de nenhuma janela; regras explícitas para quitação parcial, dispensa ou cancelamento pelo usuário, mudança de valor e de vencimento (vale a versão vigente na data do vencimento); incerteza → motivo L4; M-13 verde, com viradas de ciclo, mês e ano.
   - **Nota (06/12/2026):** com a mitigação do R-36, contas fixas no cartão podem virar ocorrência em C quando o cartão está sem dados (sempre pendentes, nunca vencidas nem quitadas pela corrente). As ocorrências persistidas precisam cobrir esse caso.
 

@@ -4,6 +4,26 @@
 
 ## Estado atual
 
+- **Achado 6 da revisão do Codex (R-03/R-04/R-34/R-38, S7-01): vermelhos deliberados que aceitariam uma correção errada, pedido do fundador em 09/12/2026 ("pode seguir"). GO técnico; commit na `develop`. Só testes e documentação, sem `src/main`.**
+  - **M-08** (`StatementIdentityIT`):
+    - as variantes USD e "dois STMTRS" partem de uma conta A que já aceitou um extrato BRL próprio (ACCTID 111, 2.000, preparo `accountAWithOwnStatement`), então recusar todo vínculo desconhecido não basta;
+    - DTASOF 01/04, posterior ao do controle, para não haver referência repetida (ADR-001);
+    - USD: exige 2.000 e nenhum movimento;
+    - dois STMTRS: exige nenhum movimento da 222 e, ou "recusado" (2.000, 1 transação), ou "separado" (1.000, 2 transações), em vez de "≠ 5.000";
+    - as caracterizações seguem com os mesmos valores (100 e 1.000).
+  - **M-10** (`CrossSourceDuplicationIT`): as contagens fixas de linhas (5 e 2) saíram do preparo compartilhado com os vermelhos e ficaram só nas caracterizações, porque uma S7-04 que deduplique na entrada é correta.
+  - **M-12** (`CycleIntegrityTest`): além do vermelho da base (≠ HISTORY, S7-05), um novo vermelho `m12UnprovenCoverageRequiresIndeterminateAmount` exige Saldo Livre indeterminado (S7-10), como no M-15. Trocar só o rótulo mantendo 500, 440 e 470 não passa mais.
+  - **Documentação:** MATRIX (M-08, M-10, M-12 e pendência da S7-03); TASKS (CA e nota da S7-05; notas da S7-04 e da S7-07 sobre "≥ esperado ou indeterminado com motivo"; nota da S7-02 sobre os `update` diretos de `balance_updated_at`); EVIDENCIA.
+  - **Revisão:** subagente `reviewer` (mesmo modelo, independente só de contexto), 2 rodadas.
+    - 1ª: APROVADO COM RESSALVAS. Importantes: o ramo "separado" do M-08 dependia de um empate de referência que a ADR-001 resolveria preservando a divergência; o CA da S7-05 ficava sem vermelho próprio. Menores: Javadoc antigo, contagem no ramo "separado", notas no TASKS. Todos tratados. A variante com a 222 primeiro não foi feita, com a concordância do revisor (a variante 1 já cobre).
+    - 2ª: APROVADO. Nessa rodada, o revisor não reexecutou a suíte; os números abaixo são os medidos pelo Claude Code.
+  - **Evidência:** 09/12/2026, America/Sao_Paulo, Linux x86_64, JDK 25.0.5.1, Docker 29.9.2. SHA `7a3adf3` com esta mudança não commitada.
+    - Vermelhos isolados (11:32): M-10 4/2, M-08 8/4, CycleIntegrityTest 20/11 (testes/falhas), todos pela asserção esperada. Detalhes no `docs/integrity/EVIDENCIA.txt`.
+    - `cd backend && ./mvnw verify` (11:33–11:34): 421 unidade (9 desabilitados) + 108 integração (14 desabilitados), 0 falha, 0 erro.
+    - Frontend não tocado.
+    - Limitações: sem CI; Testcontainers local.
+  - **Pendências da revisão do Codex:** achados 7 (piso R$ 0,10 abaixo), 8 (resumo de Transações com `GET /accounts` falhando) e 9 (checklist do G1 sem o R-40), mais as ressalvas documentais restantes. O A-INV aguarda nova revisão por outro modelo e a aprovação do fundador.
+
 - **Achado 4 da revisão do Codex (R-02, S7-01/A-INV): M-01b, M-03b e M-04b pareados com o mesmo gasto identificável, sessão de 09/12/2026 ("pode continuar de onde parou"). GO técnico; commit na `develop`. Só testes e documentação, sem `src/main`.**
   - **Pedido do revisor:** separar ordem temporal de inclusão financeira, com um ajuste posterior ao OFX no M-01 e a prova de inclusão do ajuste no controle M-03.
   - **Cenários** (`BalanceReferenceIT`): base comum com confirmação às 18h de 31/03 (1.500), perfil completo e o gasto manual G de 50,00 em 01/04 ("PADARIA EXEMPLO"), que dá 1.450, com o Saldo Livre determinado.
@@ -607,3 +627,4 @@
 | 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 3 do Codex (R-33): edição de conta envia só os campos alterados | APROVADO COM RESSALVAS → APROVADO; suíte 417 + 102 e frontend 119 verdes; R-33 segue aberto (achado 5) |
 | 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 5 do Codex (R-33): entrada decimal só como string JSON | APROVADO COM RESSALVAS → APROVADO; suíte 420 + 103 e frontend 119 verdes; R-33 resolvido tecnicamente |
 | 2026-12-09 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 4 do Codex (R-02, S7-01): M-01b, M-03b e M-04b pareados com o mesmo gasto | REPROVADO → APROVADO COM RESSALVAS, tratadas; suíte 420 + 108 verde; 2 vermelhos novos deliberados; A-INV aguarda nova revisão |
+| 2026-12-09 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 6 do Codex (S7-01): vermelhos do M-08, M-10 e M-12 sem aceitar correção errada | APROVADO COM RESSALVAS → APROVADO; suíte 421 + 108 verde |

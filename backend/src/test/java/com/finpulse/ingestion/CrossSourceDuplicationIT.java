@@ -30,6 +30,10 @@ class CrossSourceDuplicationIT extends AbstractIntegrityIT {
             trn("20260306", "2.50", "C-0002", "ESTORNO LOJA EXEMPLO"),
             trn("20260330", "4.00", "C-0003", "PAGAMENTO RECEBIDO"));
 
+    /** Token do usuário e conta onde a segunda fonte chegou (cartão no caso CSV × OFX, corrente no manual × OFX). */
+    private record Scenario(String bearer, String account) {
+    }
+
     private String userWithCard() throws Exception {
         String bearer = registerUser();
         completeProfile(bearer);
@@ -40,17 +44,18 @@ class CrossSourceDuplicationIT extends AbstractIntegrityIT {
         return createAccount(bearer, json("{'name':'Cartão','type':'CREDIT_CARD','closingDay':25,'dueDay':5}"));
     }
 
-    private String csvThenOfxOnCard() throws Exception {
+    private Scenario csvThenOfxOnCard() throws Exception {
         String bearer = userWithCard();
         String card = card(bearer);
         upload(bearer, card, "fatura.csv", CARD_CSV).andExpect(status().isCreated());
         assertThat(safeBalanceField(bearer, "$.invoicesTotal")).as("controle: só o CSV").isEqualTo("13.50");
         upload(bearer, card, "cartao.ofx", CARD_OFX).andExpect(status().isCreated());
-        assertThat(transactionCount(card)).as("chaves CSV (HASH) e OFX (FITID) nunca coincidem").isEqualTo(5);
-        return bearer;
+        // Revisão do Codex (08/12/2026, achado 6): a contagem de linhas não fica aqui. Uma S7-04 que deduplique na
+        // entrada grava menos linhas e é correta; a contagem atual (5) é só da caracterização.
+        return new Scenario(bearer, card);
     }
 
-    private String manualThenOfxOnChecking() throws Exception {
+    private Scenario manualThenOfxOnChecking() throws Exception {
         String bearer = userWithCard();
         String card = card(bearer);
         String checking = createChecking(bearer);
@@ -67,31 +72,34 @@ class CrossSourceDuplicationIT extends AbstractIntegrityIT {
         upload(bearer, checking, "corrente.ofx", bankOfx(bankStatement("BRL", "111", null, null,
                 trn("20260330", "-4.00", "B-0001", "PAGAMENTO FATURA CARTAO"))))
                 .andExpect(status().isCreated());
-        assertThat(transactionCount(checking)).as("manual (MANUAL:uuid) e OFX (FITID) coexistem").isEqualTo(2);
-        return bearer;
+        return new Scenario(bearer, checking);
     }
 
     @Test
     void m10CharacterizesCsvAndOfxRefundAndPaymentCountedTwice() throws Exception {
         // Total 20 − 2,50 − 2,50 = 15,00; pagos 8,00; pendência 7,00 (otimista em 6,50).
-        assertThat(safeBalanceField(csvThenOfxOnCard(), "$.invoicesTotal")).isEqualTo("7.00");
+        Scenario s = csvThenOfxOnCard();
+        assertThat(transactionCount(s.account())).as("chaves CSV (HASH) e OFX (FITID) nunca coincidem").isEqualTo(5);
+        assertThat(safeBalanceField(s.bearer(), "$.invoicesTotal")).isEqualTo("7.00");
     }
 
     @Test
     @Disabled("R-03: reproduz defeito; habilitar na S7-04")
     void m10CsvAndOfxOfSameCardCountEachEventOnce() throws Exception {
-        assertThat(safeBalanceField(csvThenOfxOnCard(), "$.invoicesTotal")).isEqualTo("13.50");
+        assertThat(safeBalanceField(csvThenOfxOnCard().bearer(), "$.invoicesTotal")).isEqualTo("13.50");
     }
 
     @Test
     void m10CharacterizesManualAndImportedPaymentCountedTwice() throws Exception {
         // Pagos 8,00 em vez de 4,00: pendência 12,00 (otimista em 4,00).
-        assertThat(safeBalanceField(manualThenOfxOnChecking(), "$.invoicesTotal")).isEqualTo("12.00");
+        Scenario s = manualThenOfxOnChecking();
+        assertThat(transactionCount(s.account())).as("manual (MANUAL:uuid) e OFX (FITID) coexistem").isEqualTo(2);
+        assertThat(safeBalanceField(s.bearer(), "$.invoicesTotal")).isEqualTo("12.00");
     }
 
     @Test
     @Disabled("R-03: reproduz defeito; habilitar na S7-04")
     void m10ManualAndImportedPaymentCountOnce() throws Exception {
-        assertThat(safeBalanceField(manualThenOfxOnChecking(), "$.invoicesTotal")).isEqualTo("16.00");
+        assertThat(safeBalanceField(manualThenOfxOnChecking().bearer(), "$.invoicesTotal")).isEqualTo("16.00");
     }
 }

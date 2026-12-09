@@ -88,6 +88,10 @@ class CycleIntegrityTest {
         assertThat(result.safeToInvest()).isEqualByComparingTo(safe);
     }
 
+    // Revisão do Codex (08/12/2026, achado 6): exigir só "basis != HISTORY" aceitaria trocar o rótulo e manter os
+    // 500, 440 e 470 livres. Sem cobertura comprovada e sem estimativa, os essenciais são desconhecidos: o valor
+    // sai indeterminado (null + motivo, PRD §12.2), como no M-15. Dois vermelhos, um por tarefa: a S7-05 troca a
+    // base (e define o código de motivo de cobertura, que este teste passa a exigir); a S7-10, o valor.
     @Disabled("R-04/R-38: reproduz cobertura presumida sem estimativa; habilitar na S7-05")
     @ParameterizedTest(name = "{0}")
     @MethodSource("unprovenCoverage")
@@ -96,6 +100,15 @@ class CycleIntegrityTest {
         var result = essentials(transactions, Map.of());
         assertThat(result.essentials()).singleElement().satisfies(item ->
                 assertThat(item.basis()).isNotEqualTo(AverageBasis.HISTORY));
+    }
+
+    @Disabled("R-04/R-38: reproduz valor presumido com cobertura não comprovada; habilitar na S7-10")
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("unprovenCoverage")
+    void m12UnprovenCoverageRequiresIndeterminateAmount(String scenario, List<Tx> transactions,
+            String projected, String safe) {
+        var result = essentials(transactions, Map.of());
+        assertThat(result.safeToInvest()).as("valor presumido com cobertura não comprovada: " + safe).isNull();
     }
 
     private static List<PendingBill> billsAtRollover() {

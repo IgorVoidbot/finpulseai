@@ -157,3 +157,14 @@ Tests run: 13, Failures: 5 (todos vermelhos deliberados, pela asserção esperad
   statementPreservesBankReferenceDay                         expected: 2026-03-31 but was: 2026-12-09
 Verdes: m01PairedCharacterizes... (3210.75), m03PairedLaterStatementListingTheExpense... (controle M-03b: 1180.00),
 m04PairedCharacterizes... (1230.00) e os demais.
+
+== Achado 6 da revisão do Codex (09/12/2026, Claude Code): vermelhos que aceitariam correção errada (M-08, M-10, M-12) ==
+SHA 7a3adf3 com os testes alterados não commitados (src/main inalterado). Linux x86_64, JDK 25.0.5.1, Docker 29.9.2,
+Testcontainers local (sem CI). 11:32 America/Sao_Paulo, versão final.
+cd backend && ./mvnw -q -o -Dtest='StatementIdentityIT,CrossSourceDuplicationIT,CycleIntegrityTest' -Dsurefire.failIfNoSpecifiedTests=false '-Djunit.jupiter.conditions.deactivate=org.junit.jupiter.engine.extension.DisabledCondition' test
+CrossSourceDuplicationIT: 4 testes, 2 falhas (M-10: esperado 13.50, foi 7.00; esperado 16.00, foi 12.00).
+StatementIdentityIT: 8 testes, 4 falhas (USD: esperado 2000.00, foi 100.00; dois STMTRS: B-0001 presente;
+  outra conta: esperado 2000.00, foi 9999.00; sem ACCTID: esperado 1500.00, foi 700.00).
+CycleIntegrityTest: 20 execuções, 11 falhas (M-12 base: HISTORY nos 3 casos; M-12 valor, novo: 500.00/440.00/470.00
+  onde se esperava null; M-13 x3; M-14: 99.90; M-15: 500.00).
+Todas as caracterizações verdes.
