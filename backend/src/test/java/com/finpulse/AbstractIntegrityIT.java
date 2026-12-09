@@ -98,12 +98,18 @@ public abstract class AbstractIntegrityIT extends AbstractIntegrationTest {
     /** Bloco {@code STMTRS} de conta; {@code acctId}, {@code ledger} e {@code asOf} podem ser {@code null}. */
     protected static String bankStatement(String currency, String acctId, String ledger, String asOf,
             String... transactions) {
+        return bankStatementUntil("20260331", currency, acctId, ledger, asOf, transactions);
+    }
+
+    /** Como {@link #bankStatement}, com o fim do período ({@code DTEND}) explícito. */
+    protected static String bankStatementUntil(String dtEnd, String currency, String acctId, String ledger,
+            String asOf, String... transactions) {
         StringBuilder sb = new StringBuilder("<STMTTRNRS><STMTRS>\n<CURDEF>").append(currency).append('\n');
         if (acctId != null) {
             sb.append("<BANKACCTFROM>\n<BANKID>999\n<ACCTID>").append(acctId)
                     .append("\n<ACCTTYPE>CHECKING\n</BANKACCTFROM>\n");
         }
-        sb.append("<BANKTRANLIST>\n<DTSTART>20260301\n<DTEND>20260331\n");
+        sb.append("<BANKTRANLIST>\n<DTSTART>20260301\n<DTEND>").append(dtEnd).append('\n');
         for (String t : transactions) {
             sb.append(t);
         }

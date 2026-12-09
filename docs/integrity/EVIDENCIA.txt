@@ -144,3 +144,16 @@ expected: 1600.00
 M-07 passou a verde. Comportamento anterior registrado acima e na MATRIX: o PUT antigo com o saldo carregado
 restaurava 1500.00 e o gasto concorrente se perdia (caracterização removida da suíte nesta tarefa).
 cd backend && ./mvnw verify (21:43-21:44): 400 unidade (8 desabilitados) + 100 integração (12 desabilitados), 0 falha.
+
+== Achado 4 da revisão do Codex (09/12/2026, Claude Code): M-01b, M-03b e M-04b pareados com o mesmo gasto G ==
+SHA 12a3cec com os testes novos não commitados (src/main inalterado). Linux x86_64, JDK 25.0.5.1, Docker 29.9.2,
+Testcontainers local (sem CI). Versão final (depois das 2 rodadas do reviewer), reexecutada às 11:09.
+cd backend && ./mvnw -q -o -Dtest='BalanceReferenceIT' -Dsurefire.failIfNoSpecifiedTests=false '-Djunit.jupiter.conditions.deactivate=org.junit.jupiter.engine.extension.DisabledCondition' test
+Tests run: 13, Failures: 5 (todos vermelhos deliberados, pela asserção esperada):
+  m01PairedEarlierStatementKeepsConfirmationAndLaterExpense  expected: 1450.00 but was: 3210.75   (M-01b, novo)
+  m04PairedLaterStatementWithoutTheExpenseKeepsIt            expected: 1180.00 but was: 1230.00   (M-04b, novo)
+  m01EarlierStatementSameDayPreservesLaterConfirmation       expected: 1500.00 but was: 3210.75
+  m04LaterStatementWithoutTheEventKeepsTheAdjustment         actual 3210.75 not in [3160.75, 1450.00]
+  statementPreservesBankReferenceDay                         expected: 2026-03-31 but was: 2026-12-09
+Verdes: m01PairedCharacterizes... (3210.75), m03PairedLaterStatementListingTheExpense... (controle M-03b: 1180.00),
+m04PairedCharacterizes... (1230.00) e os demais.

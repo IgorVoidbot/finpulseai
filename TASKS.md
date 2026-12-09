@@ -134,10 +134,11 @@ Objetivo: o Saldo Livre nunca sai otimista por defeito de dados, nunca é aprese
 
 - [ ] **S7-03** OFX: identidade, moeda, proveniência e instante de referência.
   - **Dep.:** S7-02, D-09. **Risco:** R-02, R-34.
-  - **CA:** RF-I3 e RF-I10 atendidos. Extrato da conta A não altera a conta B. Moeda ≠ BRL não gera nenhuma atualização financeira. Arquivo com vários extratos é tratado explicitamente (recusado ou separado por conta, nunca mesclado). Sem `ACCTID`, ou com vínculo desconhecido, exige a resolução segura da D-09 antes de qualquer escrita. As transações respeitam a mesma identidade. O saldo nunca é atualizado só porque a data é recente. M-01 a M-04 e M-08 verdes; reimportação idempotente.
+  - **CA:** RF-I3 e RF-I10 atendidos. Extrato da conta A não altera a conta B. Moeda ≠ BRL não gera nenhuma atualização financeira. Arquivo com vários extratos é tratado explicitamente (recusado ou separado por conta, nunca mesclado). Sem `ACCTID`, ou com vínculo desconhecido, exige a resolução segura da D-09 antes de qualquer escrita. As transações respeitam a mesma identidade. O saldo nunca é atualizado só porque a data é recente. M-01 a M-04, M-01b, M-03b e M-08 verdes (o M-04b depende do vínculo manual × OFX e fecha na S7-04); reimportação idempotente.
 
 - [ ] **S7-04** Deduplicação semântica entre fontes (manual × CSV × OFX).
   - **Dep.:** S7-02, S7-03, S7-13. **Risco:** R-03.
+  - **Nota (09/12/2026):** habilitar o M-04b (`BalanceReferenceIT.m04PairedLaterStatementWithoutTheExpenseKeepsIt`) e manter o controle M-03b verde.
   - **CA:** RF-I4 atendido; regra determinística documentada (mesma conta, valor exato, janela de datas, no máximo uma correspondência); casamento ambíguo **não** é automático e vira o motivo L3; compras legítimas idênticas preservadas (M-11); pagamentos e estornos de cartão duplicados não reduzem a fatura duas vezes (M-10); efeitos conferidos em saldo, histórico e faturas.
 
 - [ ] **S7-05** Cobertura comprovada do histórico e precisão da projeção.

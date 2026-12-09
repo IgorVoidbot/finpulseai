@@ -4,6 +4,25 @@
 
 ## Estado atual
 
+- **Achado 4 da revisão do Codex (R-02, S7-01/A-INV): M-01b, M-03b e M-04b pareados com o mesmo gasto identificável, sessão de 09/12/2026 ("pode continuar de onde parou"). GO técnico; commit na `develop`. Só testes e documentação, sem `src/main`.**
+  - **Pedido do revisor:** separar ordem temporal de inclusão financeira, com um ajuste posterior ao OFX no M-01 e a prova de inclusão do ajuste no controle M-03.
+  - **Cenários** (`BalanceReferenceIT`): base comum com confirmação às 18h de 31/03 (1.500), perfil completo e o gasto manual G de 50,00 em 01/04 ("PADARIA EXEMPLO"), que dá 1.450, com o Saldo Livre determinado.
+    - **M-01b:** extrato de 31/03 12h (LEDGERBAL 3.210,75). Esperado: exatamente 1.450 e a referência das 18h. Hoje: 3.210,75, e G some. Caracterização e vermelho `@Disabled`, a habilitar na S7-03.
+    - **M-03b (controle):** extrato de 01/04 20h que lista G e um boleto de 270 (LEDGERBAL 1.180). Esperado: 1.180, ou 1.450 só com o Saldo Livre bloqueado (posição pendente da ADR-001). Recusa 1.130 (G contado duas vezes) e 1.450 sem bloqueio (otimista em 270). Verde hoje (1.180).
+    - **M-04b:** o mesmo extrato sem G (LEDGERBAL 1.230). Mesmo oráculo. Hoje: 1.230, e G some. Caracterização e vermelho, a habilitar na **S7-04**, porque sem o vínculo manual × OFX não se distingue do M-03b.
+    - CA da S7-03 e nota da S7-04 atualizados no TASKS.md.
+  - **Apoio:** `AbstractIntegrityIT.bankStatementUntil` (DTEND explícito) e `manual()` com descrição.
+  - **Documentação:** linhas próprias na MATRIX.md e saída dos vermelhos no EVIDENCIA.txt. Ressalva documental do Codex corrigida: M-02 e M-03 citavam o comando I em vez do I2. A base `beae135` foi esclarecida (o `src/main`; os testes estão em `363f42b`).
+  - **Revisão:** subagente `reviewer` (mesmo modelo, independente só de contexto), 2 rodadas.
+    - 1ª: REPROVADO. Bloqueador: o vermelho do M-04b aceitava 1.450 sem bloqueio, otimista diante do boleto. Importantes: o controle M-03b recusava a saída pendente da ADR-001; a descrição de G não batia com a linha do banco; o M-04b não podia ser habilitado na S7-03. Menores: texto do M-01b, colunas da MATRIX, ambiente na evidência. Todos corrigidos.
+    - 2ª: APROVADO COM RESSALVAS. Importante: o nulo aceito não estava ligado à importação. Corrigido: a base afirma o Saldo Livre determinado antes do extrato. Menor: trocar "commit seguinte a `12a3cec`" pelo SHA na MATRIX (próximo commit). Registro: o M-03b grava G duas vezes no histórico (backlog da S7-04).
+  - **Evidência:** 09/12/2026, America/Sao_Paulo, Linux x86_64, JDK 25.0.5.1, Docker 29.9.2. SHA `12a3cec` com esta mudança não commitada.
+    - Vermelhos isolados (comando I2 restrito a `BalanceReferenceIT`, 11:09): 13 testes, 5 falhas, todas vermelhos deliberados pela asserção esperada (2 novos: M-01b esperava 1450.00 e obteve 3210.75; M-04b esperava 1180.00 e obteve 1230.00).
+    - `cd backend && ./mvnw verify` (11:09–11:10, versão final): 420 unidade (8 desabilitados) + 108 integração (14 desabilitados), 0 falha, 0 erro. Relatórios em `backend/target/surefire-reports` e `failsafe-reports`.
+    - Frontend não tocado; não executado.
+    - Limitações: sem CI; Testcontainers local.
+  - **A-INV continua aguardando:** os dois pontos do parecer do Codex sobre o M-01 e o M-03 estão tratados, mas a reaprovação cabe a outro revisor (recomenda-se o Codex) e ao fundador. Pendências restantes da revisão do Codex: achados 6 a 9 e as demais ressalvas documentais.
+
 - **Achado 5 da revisão do Codex (R-33, PRD §6.2): entrada decimal só como string JSON, pedido do fundador em 08/12/2026 ("Pode fazer isso"). GO técnico; commit na `develop`. Com este commit, o R-33 fica resolvido tecnicamente.**
   - **Defeito:** `PUT /accounts/{id}/balance` (e toda entrada `BigDecimal`) aceitava número JSON. Um cliente JavaScript que serializa 9007199254740993.00 como número já envia 9007199254740992, e a API gravava esse valor.
   - **Correção** (`JacksonConfig`):
@@ -587,3 +606,4 @@
 | 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 1 do Codex (R-33): onboarding confirma o saldo com a versão vista | REPROVADO → APROVADO; frontend 117 verdes; R-33 segue aberto (achados 3 e 5) |
 | 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 3 do Codex (R-33): edição de conta envia só os campos alterados | APROVADO COM RESSALVAS → APROVADO; suíte 417 + 102 e frontend 119 verdes; R-33 segue aberto (achado 5) |
 | 2026-12-08 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 5 do Codex (R-33): entrada decimal só como string JSON | APROVADO COM RESSALVAS → APROVADO; suíte 420 + 103 e frontend 119 verdes; R-33 resolvido tecnicamente |
+| 2026-12-09 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 4 do Codex (R-02, S7-01): M-01b, M-03b e M-04b pareados com o mesmo gasto | REPROVADO → APROVADO COM RESSALVAS, tratadas; suíte 420 + 108 verde; 2 vermelhos novos deliberados; A-INV aguarda nova revisão |
