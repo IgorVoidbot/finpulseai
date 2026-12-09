@@ -32,6 +32,7 @@
     - `cd backend && ./mvnw verify` (12:13–12:15): 424 unidade (8 desabilitados) + 109 integração (14 desabilitados), 0 falha, 0 erro;
     - `cd frontend && npm test && npm run lint && npm run build` (12:13): 121 testes, lint sem aviso, build ok.
     - Limitações: sem CI; sem reteste manual na interface.
+  - **Commit:** `83bc882`.
   - **Pendências da revisão do Codex:** achados 8 e 9 e as ressalvas documentais restantes. O A-INV aguarda nova revisão por outro modelo.
 
 - **Achado 6 da revisão do Codex (R-03/R-04/R-34/R-38, S7-01): vermelhos deliberados que aceitariam uma correção errada, pedido do fundador em 09/12/2026 ("pode seguir"). GO técnico; commit na `develop`. Só testes e documentação, sem `src/main`.**
