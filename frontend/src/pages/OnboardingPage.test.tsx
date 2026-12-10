@@ -18,6 +18,8 @@ function setup() {
   );
 }
 
+// Seletor alterado em 10/12/2026 (relatório do novato): estes fluxos deixam estimativas em branco, então o botão
+// final se chama "Preencher depois" (antes, sempre "Ver meu Saldo Livre"). O que os testes conferem não mudou.
 describe('OnboardingPage', () => {
   it('orienta quem recebe vale: dia do pagamento principal e salário somando vale e restante', () => {
     stubApi({});
@@ -66,7 +68,7 @@ describe('OnboardingPage', () => {
 
     await userEvent.type(screen.getByLabelText('Mercado'), '900');
     await userEvent.type(screen.getByLabelText('Transporte'), '250,5');
-    await userEvent.click(screen.getByRole('button', { name: /ver meu saldo livre/i }));
+    await userEvent.click(screen.getByRole('button', { name: /preencher depois/i }));
 
     expect(await screen.findByText('Painel')).toBeInTheDocument();
     expect(calls[0]).toEqual({ key: 'PUT profile', body: {
@@ -77,6 +79,53 @@ describe('OnboardingPage', () => {
       { name: 'Reserva de emergência', type: 'RESERVE', balance: '1000.00' },
       { name: 'Cartão de crédito', type: 'CREDIT_CARD', closingDay: 3, dueDay: 10 },
     ]);
+  });
+
+  // Relatório do novato (10/12/2026): o passo dizia que dá para pular, mas o único botão prometia o Saldo Livre.
+  // Vazio = não informado (o Saldo Livre fica indeterminado); 0 digitado = não gasta com isso.
+  it('último passo: "Preencher depois" enquanto faltar estimativa, "Ver meu Saldo Livre" com as quatro', async () => {
+    stubApi({ 'GET /api/v1/accounts': { body: [] } });
+    setup();
+    await userEvent.type(screen.getByLabelText('Salário líquido mensal'), '4.500,00');
+    await userEvent.type(screen.getByLabelText('Dia do pagamento'), '5');
+    await userEvent.click(screen.getByRole('button', { name: /continuar/i }));
+    await userEvent.type(screen.getByLabelText('Saldo atual da conta corrente'), '2000');
+    await userEvent.click(screen.getByRole('button', { name: /continuar/i }));
+
+    expect(screen.getByRole('button', { name: /preencher depois/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /ver meu saldo livre/i })).not.toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('Mercado'), '900');
+    await userEvent.type(screen.getByLabelText(/Refeições/), '0');
+    await userEvent.type(screen.getByLabelText('Transporte'), '250');
+    expect(screen.getByRole('button', { name: /preencher depois/i })).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText(/Saúde/), '0');
+    expect(screen.getByRole('button', { name: /ver meu saldo livre/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /preencher depois/i })).not.toBeInTheDocument();
+
+    // Espaço em branco não conta como valor informado.
+    await userEvent.clear(screen.getByLabelText(/Saúde/));
+    await userEvent.type(screen.getByLabelText(/Saúde/), '   ');
+    expect(screen.getByRole('button', { name: /preencher depois/i })).toBeInTheDocument();
+  });
+
+  it('com os quatro campos preenchidos com valor inválido, o rótulo é "Ver meu Saldo Livre", mas nada é gravado', async () => {
+    const puts: unknown[] = [];
+    stubApi({ 'GET /api/v1/accounts': { body: [] },
+      'PUT /api/v1/profile': (init) => { puts.push(init.body); return { body: profileResponse }; } });
+    setup();
+    await userEvent.type(screen.getByLabelText('Salário líquido mensal'), '4.500,00');
+    await userEvent.type(screen.getByLabelText('Dia do pagamento'), '5');
+    await userEvent.click(screen.getByRole('button', { name: /continuar/i }));
+    await userEvent.type(screen.getByLabelText('Saldo atual da conta corrente'), '2000');
+    await userEvent.click(screen.getByRole('button', { name: /continuar/i }));
+    for (const label of ['Mercado', /Refeições/, 'Transporte', /Saúde/]) {
+      await userEvent.type(screen.getByLabelText(label), 'abc');
+    }
+    await userEvent.click(screen.getByRole('button', { name: /ver meu saldo livre/i }));
+    expect(screen.getAllByText('Valor inválido.')).toHaveLength(4);
+    expect(puts).toHaveLength(0);
   });
 
   it('mostra o erro do backend e permite tentar de novo', async () => {
@@ -90,8 +139,8 @@ describe('OnboardingPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /continuar/i }));
     await userEvent.type(screen.getByLabelText('Saldo atual da conta corrente'), '0');
     await userEvent.click(screen.getByRole('button', { name: /continuar/i }));
-    await userEvent.click(screen.getByRole('button', { name: /ver meu saldo livre/i }));
+    await userEvent.click(screen.getByRole('button', { name: /preencher depois/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Serviço temporariamente indisponível.');
-    expect(screen.getByRole('button', { name: /ver meu saldo livre/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /preencher depois/i })).toBeEnabled();
   });
 });

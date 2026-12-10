@@ -133,6 +133,8 @@ export function OnboardingPage() {
   }
 
   const optionalMoney = (t: string) => (t.trim() ? parseMoneyInput(t) : null);
+  // Vazio = não informado (o Saldo Livre fica indeterminado até a pessoa informar no Início); 0 = não gasta com isso.
+  const allEstimatesFilled = [groceries, meals, transport, health].every((t) => t.trim() !== '');
 
   /** Confirma o saldo com a versão dada; conflito ou conta apagada viram CheckingChanged. */
   async function confirmChecking(id: string, version: number, balance: string): Promise<Account> {
@@ -289,7 +291,7 @@ export function OnboardingPage() {
             </p>
             <p className="rounded-xl border border-emerald-400/20 bg-emerald-400/[0.05] p-3 text-xs leading-relaxed text-slate-300">
               Sem esses valores não dá para calcular seu Saldo Livre com segurança: mostraríamos mais do que você pode guardar.
-              Pode pular e informar depois, no Início. Usamos a estimativa no começo e como piso: se o histórico mostrar
+              Pode deixar em branco e informar depois, no Início. Usamos a estimativa no começo e como piso: se o histórico mostrar
               gastos menores, vale a sua estimativa.
             </p>
             <MoneyField label="Mercado" value={groceries} onChange={setGroceries} error={errors.groceries} autoFocus />
@@ -306,7 +308,10 @@ export function OnboardingPage() {
             </Button>
           )}
           <Button type="submit" block loading={saving}>
-            {step < 2 ? <>Continuar <ArrowRight className="size-4" aria-hidden /></> : <>Ver meu Saldo Livre <Check className="size-4" aria-hidden /></>}
+            {step < 2 && <>Continuar <ArrowRight className="size-4" aria-hidden /></>}
+            {step === 2 && (allEstimatesFilled
+              ? <>Ver meu Saldo Livre <Check className="size-4" aria-hidden /></>
+              : <>Preencher depois <ArrowRight className="size-4" aria-hidden /></>)}
           </Button>
         </div>
       </form>

@@ -4,6 +4,19 @@
 
 ## Estado atual
 
+- **Onboarding: o botão final diz "Preencher depois" enquanto faltar uma estimativa (relatório do novato), autorizado pelo fundador em 10/12/2026 ("Pode realizar"). GO técnico; commit na `develop`. Só frontend.**
+  - **Defeito:** o último passo dizia que dava para pular, mas o único botão prometia "Ver meu Saldo Livre", e com campo vazio o Saldo Livre sai indeterminado.
+  - **Correção:** "Preencher depois" enquanto algum dos 4 campos estiver vazio (só espaço conta como vazio); "Ver meu Saldo Livre" com os 4 preenchidos (0 digitado = não gasto). O texto de apoio não cita o rótulo: "Pode deixar em branco e informar depois, no Início". O envio não mudou.
+  - **Testes:**
+    - visto falhando antes: "último passo: ...";
+    - novo, depois da revisão: 4 campos com "abc" mostram "Ver meu Saldo Livre", a validação barra e nada é gravado;
+    - 9 testes existentes tiveram só o seletor do botão trocado, com nota no arquivo: esses fluxos deixam estimativas em branco, o que o revisor conferiu um a um.
+  - **Revisão:** subagente `reviewer` (mesmo modelo, independente só de contexto). APROVADO COM RESSALVAS, com 3 menores: texto citando um botão ausente e teste do "abc" (aplicados); placeholder `0,00` parece zero (backlog).
+  - **Evidência:** 10/12/2026, America/Sao_Paulo, Linux x86_64, Node 22.22.1. SHA `84487b2` com esta mudança não commitada.
+    - `cd frontend && npm test && npm run lint && npm run build` (02:51): 138 testes em 18 arquivos, lint sem aviso, build ok.
+    - Backend não tocado; a última execução foi nesta sessão (02:34–02:36): 429 + 112, 0 falha.
+    - Limitações: sem CI; sem reteste manual.
+
 - **Início: o plano só aparece quando corresponde ao Saldo Livre exibido (relatório do teste com um novato), autorizado pelo fundador em 10/12/2026 ("Pode realizar"). GO técnico; commit na `develop`. Só frontend.**
   - **Defeito:** depois de cadastrar uma conta fixa, o Início mostrava o Saldo Livre novo (R$ 1.526,27) ao lado do plano antigo (R$ 1.634,34), e o "Já investi esse valor" registraria o plano antigo. As duas consultas eram invalidadas, mas o Início as busca em separado, e o TanStack mantém o plano em cache como sucesso enquanto busca o novo, que é mais lento.
   - **Correção (`DashboardPage`):** o plano, o "Já investi" e o simulador só aparecem quando nenhuma das duas consultas está sendo atualizada **e** o resumo dentro do plano (valor decimal, data e estado) é igual ao Saldo Livre exibido. Nos outros casos:
@@ -734,3 +747,4 @@
 | 2026-12-09 | Claude Code; revisor subagente `reviewer` (mesmo modelo) | Achado 8 do Codex: resumo de Transações indeterminado sem a lista de contas | APROVADO (menores aplicados); frontend 126 verdes; backend inalterado |
 | 2026-12-10 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas; pedido do fundador | S7-10 parcial (I3): Saldo Livre indeterminado sem os gastos essenciais; painel pede as estimativas | APROVADO COM RESSALVAS → APROVADO; suíte 429 + 112 e frontend 132 verdes; R-36 segue Aberto |
 | 2026-12-10 | Claude Code; revisor subagente `reviewer` (mesmo modelo); pedido do fundador | Início: plano só aparece quando corresponde ao Saldo Livre exibido (relatório do novato) | APROVADO (3 menores aplicados, 3 no backlog); frontend 136 verdes; backend inalterado |
+| 2026-12-10 | Claude Code; revisor subagente `reviewer` (mesmo modelo); pedido do fundador | Onboarding: "Preencher depois" enquanto faltar estimativa (relatório do novato) | APROVADO COM RESSALVAS (2 aplicadas, 1 no backlog); frontend 138 verdes |

@@ -84,6 +84,8 @@ async function fillOnboarding(checking: string) {
 const existingChecking: Account = { id: 'acc-1', name: 'Conta corrente', type: 'CHECKING', balance: '1500.00',
   balanceUpdatedAt: '2026-03-10T12:00:00Z', closingDay: null, dueDay: null, version: 0 };
 
+// Seletor alterado em 10/12/2026 (relatório do novato): estes fluxos deixam estimativas em branco, então o botão
+// final se chama "Preencher depois" (antes, sempre "Ver meu Saldo Livre"). O que os testes conferem não mudou.
 describe('Onboarding ponta a ponta (usuário novo)', () => {
   it('com um único envio, aterrissa no Início, permanece lá e não duplica contas', async () => {
     saveSession('token-novo', 3600);
@@ -99,7 +101,7 @@ describe('Onboarding ponta a ponta (usuário novo)', () => {
     await userEvent.click(screen.getByRole('button', { name: /continuar/i }));
     await userEvent.type(screen.getByLabelText('Mercado'), '900');
 
-    const finish = screen.getByRole('button', { name: /ver meu saldo livre/i });
+    const finish = screen.getByRole('button', { name: /preencher depois/i });
     // Envio duplo (Enter duas vezes / clique duplo): o submit do form não respeita o botão desabilitado.
     const form = finish.closest('form') as HTMLFormElement;
     fireEvent.submit(form);
@@ -138,10 +140,10 @@ describe('Onboarding ponta a ponta (usuário novo)', () => {
     await userEvent.type(screen.getByLabelText('Saldo atual da conta corrente'), '3000');
     await userEvent.type(screen.getByLabelText(/Reserva de emergência/), '1000');
     await userEvent.click(screen.getByRole('button', { name: /continuar/i }));
-    await userEvent.click(screen.getByRole('button', { name: /ver meu saldo livre/i }));
+    await userEvent.click(screen.getByRole('button', { name: /preencher depois/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Falha temporária.');
-    await userEvent.click(screen.getByRole('button', { name: /ver meu saldo livre/i }));
+    await userEvent.click(screen.getByRole('button', { name: /preencher depois/i }));
 
     expect(await screen.findByTestId('safe-to-invest')).toBeInTheDocument();
     expect(backend.accounts.map((a) => a.type)).toEqual(['CHECKING', 'RESERVE']);
@@ -163,7 +165,7 @@ describe('Onboarding ponta a ponta (usuário novo)', () => {
     const checking = backend.accounts[0]!;
     checking.balance = '1400.00';
     checking.version = 1;
-    await userEvent.click(screen.getByRole('button', { name: /ver meu saldo livre/i }));
+    await userEvent.click(screen.getByRole('button', { name: /preencher depois/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/saldo da conta corrente mudou.*R\$\s1\.400,00/);
     expect(checking.balance).toBe('1400.00');
@@ -173,7 +175,7 @@ describe('Onboarding ponta a ponta (usuário novo)', () => {
     await userEvent.clear(field);
     await userEvent.type(field, '1400');
     await userEvent.click(screen.getByRole('button', { name: /continuar/i }));
-    await userEvent.click(screen.getByRole('button', { name: /ver meu saldo livre/i }));
+    await userEvent.click(screen.getByRole('button', { name: /preencher depois/i }));
 
     expect(await screen.findByTestId('safe-to-invest')).toBeInTheDocument();
     expect(backend.balancePuts).toEqual([
@@ -190,7 +192,7 @@ describe('Onboarding ponta a ponta (usuário novo)', () => {
     await fillOnboarding('2000');
 
     backend.accounts.push({ ...existingChecking, balance: '1800.00', version: 3 });
-    await userEvent.click(screen.getByRole('button', { name: /ver meu saldo livre/i }));
+    await userEvent.click(screen.getByRole('button', { name: /preencher depois/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/Encontramos uma conta corrente com saldo de R\$\s1\.800,00/);
     expect(backend.accounts.filter((a) => a.type === 'CHECKING')).toHaveLength(1);
@@ -219,7 +221,7 @@ describe('Onboarding ponta a ponta (usuário novo)', () => {
     await userEvent.type(screen.getByLabelText('Saldo atual da conta corrente'), '3000');
     await userEvent.type(screen.getByLabelText(/Reserva de emergência/), '1000');
     await userEvent.click(screen.getByRole('button', { name: /continuar/i }));
-    await userEvent.click(screen.getByRole('button', { name: /ver meu saldo livre/i }));
+    await userEvent.click(screen.getByRole('button', { name: /preencher depois/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Falha temporária.');
 
     await userEvent.click(screen.getByRole('button', { name: /voltar/i }));
@@ -227,7 +229,7 @@ describe('Onboarding ponta a ponta (usuário novo)', () => {
     await userEvent.clear(field);
     await userEvent.type(field, '300');
     await userEvent.click(screen.getByRole('button', { name: /continuar/i }));
-    await userEvent.click(screen.getByRole('button', { name: /ver meu saldo livre/i }));
+    await userEvent.click(screen.getByRole('button', { name: /preencher depois/i }));
 
     expect(await screen.findByTestId('safe-to-invest')).toBeInTheDocument();
     expect(backend.balancePuts).toEqual([{ balance: '300.00', expectedVersion: 0 }]);
@@ -249,7 +251,7 @@ describe('Onboarding ponta a ponta (usuário novo)', () => {
     await act(async () => { await queryClient.refetchQueries({ queryKey: ['accounts'] }); });
     await userEvent.click(screen.getByRole('button', { name: /voltar/i }));
     await userEvent.click(screen.getByRole('button', { name: /continuar/i }));
-    await userEvent.click(screen.getByRole('button', { name: /ver meu saldo livre/i }));
+    await userEvent.click(screen.getByRole('button', { name: /preencher depois/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/saldo da conta corrente mudou.*R\$\s1\.400,00/);
     expect(backend.balancePuts).toEqual([{ balance: '1500.00', expectedVersion: 0 }]);
@@ -263,11 +265,11 @@ describe('Onboarding ponta a ponta (usuário novo)', () => {
     await fillOnboarding('1500');
 
     backend.accounts.splice(0, 1);
-    await userEvent.click(screen.getByRole('button', { name: /ver meu saldo livre/i }));
+    await userEvent.click(screen.getByRole('button', { name: /preencher depois/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent('A conta corrente não foi encontrada.');
 
     await userEvent.click(screen.getByRole('button', { name: /continuar/i }));
-    await userEvent.click(screen.getByRole('button', { name: /ver meu saldo livre/i }));
+    await userEvent.click(screen.getByRole('button', { name: /preencher depois/i }));
     expect(await screen.findByTestId('safe-to-invest')).toBeInTheDocument();
     expect(backend.posts).toEqual([{ name: 'Conta corrente', type: 'CHECKING', balance: '1500.00' }]);
   });

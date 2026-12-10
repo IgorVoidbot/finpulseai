@@ -238,6 +238,8 @@ Objetivo: validar a utilidade real, dentro das conclusões admissíveis do PRD �
 - [ ] `P3` Início: as regiões `role="status"`/`role="alert"` do plano entram no DOM já preenchidas; alguns leitores de tela não as anunciam. Manter a região montada e trocar só o texto. Achado menor da revisão de 10/12/2026.
 - [ ] `P2` `POST /contributions` não confere se os itens correspondem ao Saldo Livre atual: só a interface impede confirmar um plano desatualizado (10/12/2026). Tratar com a S7-06/S7-10.
 
+- [ ] `P3` Onboarding, passo dos gastos: o placeholder `0,00` do `MoneyField` faz um campo vazio parecer "0", mas vazio = não informado e 0 = não gasto (10/12/2026). Usar placeholder neutro ou dica explicando a diferença. Achado menor da revisão.
+
 - [ ] `P1` **Várias datas de renda (vale + salário)** *(R-40, pedido do fundador em 08/12/2026)*. Permitir mais de um pagamento por mês, com dia e valor de cada um (ex.: vale no dia 20 e restante no dia 5), para o horizonte do Saldo Livre ir até a próxima entrada sabendo quanto entra, sem perder as obrigações até o pagamento seguinte. Mexe no motor, numa migration e nas telas; precisa de decisão de produto (PRD §11) antes de entrar numa sprint. **CA mínimo:** teste de borda com o vale no meio do ciclo, mostrando que o Saldo Livre nunca fica maior do que com um único dia (o do pagamento principal); migração dos perfis atuais sem inventar uma segunda data.
 
 Itens descobertos antes do reset (texto original preservado). A marca à frente diz para onde cada um foi. `→ S7-0n` = absorvido pela tarefa (feche aqui quando ela fechar). `P1`–`P3` = continua no backlog com essa prioridade.
