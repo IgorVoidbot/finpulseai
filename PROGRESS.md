@@ -4,6 +4,29 @@
 
 ## Estado atual
 
+- **Início: o plano só aparece quando corresponde ao Saldo Livre exibido (relatório do teste com um novato), autorizado pelo fundador em 10/12/2026 ("Pode realizar"). GO técnico; commit na `develop`. Só frontend.**
+  - **Defeito:** depois de cadastrar uma conta fixa, o Início mostrava o Saldo Livre novo (R$ 1.526,27) ao lado do plano antigo (R$ 1.634,34), e o "Já investi esse valor" registraria o plano antigo. As duas consultas eram invalidadas, mas o Início as busca em separado, e o TanStack mantém o plano em cache como sucesso enquanto busca o novo, que é mais lento.
+  - **Correção (`DashboardPage`):** o plano, o "Já investi" e o simulador só aparecem quando nenhuma das duas consultas está sendo atualizada **e** o resumo dentro do plano (valor decimal, data e estado) é igual ao Saldo Livre exibido. Nos outros casos:
+    - durante a atualização: "Atualizando seu plano…";
+    - plano divergente depois de atualizar: mensagem com "Tentar de novo", que refaz as duas buscas;
+    - falha do plano: o erro com nova tentativa que já existia;
+    - falha do Saldo Livre: o plano explica que depende dele.
+    - O Saldo Livre continua aparecendo assim que chega.
+  - **Testes:**
+    - vistos falhando antes da correção: plano atrasado de propósito e plano divergente (`DashboardPage.test.tsx`);
+    - já passavam: falha na atualização;
+    - novo, depois da revisão: confirmação aberta quando a atualização começa.
+    - O `stubApi` aceita resposta atrasada (Promise), e a fixture nova `planFor` traz o resumo coerente.
+  - **Preparo alterado em 2 testes antigos, com as asserções intactas e a justificativa no teste:** usavam um plano calculado sobre R$ 300,00 ao lado de um Saldo Livre de R$ 2.765,90, exatamente a divergência que agora fica bloqueada.
+  - **Revisão:** subagente `reviewer` (mesmo modelo, independente só de contexto). APROVADO com 5 menores.
+    - Aplicados: fixture `planFor` sem valor incoerente; teste da confirmação aberta; texto quando o Saldo Livre falha.
+    - No backlog: o simulador perde o valor ao voltar com dados vencidos; regiões vivas inseridas já preenchidas.
+    - Também no backlog: `POST /contributions` não confere o Saldo Livre (S7-06/S7-10).
+  - **Evidência:** 10/12/2026, America/Sao_Paulo, Linux x86_64, Node 22.22.1. SHA `74ea3d2` com esta mudança não commitada.
+    - `cd frontend && npm test && npm run lint && npm run build`: base às 02:41 (132 testes); final às 02:47, 136 testes em 18 arquivos, lint sem aviso, build ok.
+    - Backend não tocado; a última execução foi nesta sessão (02:34–02:36), com o mesmo código: 429 + 112, 0 falha.
+    - Limitações: sem CI; sem reteste manual na interface.
+
 - **Saldo Livre indeterminado sem os gastos essenciais (critério I3 do PRD §12.2, parte da S7-10 antecipada), pedido do fundador em 10/12/2026 ("Sim pode fazer"). GO técnico; commit na `develop`. R-36 continua `Aberto` (I3 é só um dos critérios).**
   - **Problema (visto na stack local com um usuário novo):** quem pulava as estimativas no onboarding via "Saldo Livre R$ 1.950,00" de R$ 2.000, porque os essenciais contavam zero; via também 5 avisos empilhados, um plano que aplicava R$ 1.950 e um simulador com "R$ 1.950 por mês". Era o M-15/R-36.
   - **Correção:**
@@ -710,3 +733,4 @@
 | 2026-12-09 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas; decisão do fundador (D-07) | Achado 7 do Codex (R-37): projeção dos essenciais arredondada só no total | APROVADO COM RESSALVAS → APROVADO; suíte 424 + 109 e frontend 121 verdes; R-37 Fechado |
 | 2026-12-09 | Claude Code; revisor subagente `reviewer` (mesmo modelo) | Achado 8 do Codex: resumo de Transações indeterminado sem a lista de contas | APROVADO (menores aplicados); frontend 126 verdes; backend inalterado |
 | 2026-12-10 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas; pedido do fundador | S7-10 parcial (I3): Saldo Livre indeterminado sem os gastos essenciais; painel pede as estimativas | APROVADO COM RESSALVAS → APROVADO; suíte 429 + 112 e frontend 132 verdes; R-36 segue Aberto |
+| 2026-12-10 | Claude Code; revisor subagente `reviewer` (mesmo modelo); pedido do fundador | Início: plano só aparece quando corresponde ao Saldo Livre exibido (relatório do novato) | APROVADO (3 menores aplicados, 3 no backlog); frontend 136 verdes; backend inalterado |

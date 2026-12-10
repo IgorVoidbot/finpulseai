@@ -128,3 +128,18 @@ export function plan(overrides: Partial<ActionablePlan> = {}): ActionablePlan {
     ...overrides,
   };
 }
+
+/**
+ * Plano cujo resumo de Saldo Livre bate com este (valor, data e estado). Os itens e o valor do plano continuam os de
+ * plan(), coerentes entre si: só o resumo é ajustado, que é o que o Início compara.
+ */
+export function planFor(b: SafeBalanceBreakdown, overrides: Partial<ActionablePlan> = {}): ActionablePlan {
+  const base = plan();
+  return {
+    ...base,
+    today: b.today,
+    safeBalance: { ...base.safeBalance, safeToInvest: b.safeToInvest, nextPayday: b.nextPayday,
+      daysRemaining: b.daysRemaining, status: b.status, reasons: b.reasons },
+    ...overrides,
+  };
+}

@@ -19,14 +19,17 @@ export function renderWithProviders(ui: ReactElement, { route = '/' }: { route?:
   };
 }
 
-/** Stub de fetch que responde por "MÉTODO caminho" (ex.: "GET /api/v1/profile"). */
-export function stubApi(routes: Record<string, { status?: number; body?: unknown } | ((init: RequestInit) => { status?: number; body?: unknown })>) {
+type StubResponse = { status?: number; body?: unknown };
+
+/** Stub de fetch que responde por "MÉTODO caminho" (ex.: "GET /api/v1/profile"). A função pode devolver uma Promise
+ * (para atrasar a resposta de propósito). */
+export function stubApi(routes: Record<string, StubResponse | ((init: RequestInit) => StubResponse | Promise<StubResponse>)>) {
   const fn = vi.fn(async (url: string, init: RequestInit = {}) => {
     const path = url.split('?')[0];
     const key = `${init.method ?? 'GET'} ${path}`;
     const entry = routes[key];
     if (!entry) return new Response(JSON.stringify({ detail: `rota não mockada: ${key}` }), { status: 500 });
-    const { status = 200, body } = typeof entry === 'function' ? entry(init) : entry;
+    const { status = 200, body } = typeof entry === 'function' ? await entry(init) : entry;
     return new Response(body === undefined ? null : JSON.stringify(body), {
       status, headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' },
     });
