@@ -50,6 +50,42 @@ class PlanIT extends AbstractIntegrationTest {
         return new BigDecimal((String) JsonPath.read(body, path));
     }
 
+    /**
+     * PRD §12.2, contrato do plano no estado INSUFFICIENT: sem plano, alocação nem projeção derivada do Saldo Livre;
+     * só o estado e os motivos. Antecipado da S7-10 em 10/12/2026 (critério I3; R-36).
+     */
+    @Test
+    void indeterminateSafeBalanceHasNoPlanAllocationOrProjection() throws Exception {
+        String bearer = registerUser();
+        mvc.perform(put("/api/v1/profile").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("{'netSalary':'4500.00','payday':5}")))
+                .andExpect(status().isOk());
+        createAccount(bearer, json("{'name':'Corrente','type':'CHECKING','balance':'2000.00'}"));
+
+        org.mockito.Mockito.clearInvocations(brapiClient, bcbSgsClient);
+        String body = plan(bearer, "");
+        // Nada derivado do Saldo Livre: nem cotações nem indicadores são consultados (revisão de 10/12/2026).
+        org.mockito.Mockito.verifyNoInteractions(brapiClient, bcbSgsClient);
+        assertThat((String) JsonPath.read(body, "$.safeBalance.status")).isEqualTo("INDETERMINATE");
+        assertThat((Object) JsonPath.read(body, "$.safeBalance.safeToInvest")).isNull();
+        assertThat((Integer) JsonPath.read(body, "$.safeBalance.reasons.length()")).isEqualTo(4);
+        assertThat((Object) JsonPath.read(body, "$.plan")).isNull();
+        assertThat((Object) JsonPath.read(body, "$.simulatedMonthlyContribution")).isNull();
+        assertThat((Object) JsonPath.read(body, "$.projection")).isNull();
+        assertThat((Object) JsonPath.read(body, "$.explanation")).isNull();
+        assertThat((Object) JsonPath.read(body, "$.market")).isNull();
+        assertThat((String) JsonPath.read(body, "$.disclaimer")).isNotBlank();
+    }
+
+    @Test
+    void computedSafeBalanceKeepsThePlanAndReportsItsStatus() throws Exception {
+        String body = plan(userWith("2000.00", null), "");
+        assertThat((String) JsonPath.read(body, "$.safeBalance.status")).isEqualTo("COMPUTED");
+        assertThat((Integer) JsonPath.read(body, "$.safeBalance.reasons.length()")).isZero();
+        assertThat(dec(body, "$.plan.amount")).isEqualByComparingTo(dec(body, "$.safeBalance.safeToInvest"));
+    }
+
     /** D-07 (09/12/2026, achado 7 do Codex): a meta da reserva não arredonda a média diária antes de × 30. */
     @Test
     void essentialMonthlyKeepsTheDeclaredEstimateExactly() throws Exception {

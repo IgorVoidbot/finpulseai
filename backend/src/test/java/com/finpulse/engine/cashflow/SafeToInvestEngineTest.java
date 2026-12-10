@@ -10,6 +10,9 @@ import com.finpulse.engine.cashflow.CashflowModel.CheckingAccount;
 import com.finpulse.engine.cashflow.CashflowModel.Tx;
 import com.finpulse.engine.cashflow.SafeBalanceBreakdown.AverageBasis;
 import com.finpulse.engine.cashflow.SafeBalanceBreakdown.EssentialItem;
+import com.finpulse.engine.cashflow.SafeBalanceBreakdown.Reason;
+import com.finpulse.engine.cashflow.SafeBalanceBreakdown.ReasonCode;
+import com.finpulse.engine.cashflow.SafeBalanceBreakdown.Status;
 import com.finpulse.engine.cashflow.SafeBalanceBreakdown.SafetyMarginBasis;
 import com.finpulse.engine.cashflow.SafeBalanceBreakdown.Warning;
 import com.finpulse.engine.cashflow.SafeBalanceBreakdown.WarningCode;
@@ -92,7 +95,11 @@ class SafeToInvestEngineTest {
         return b.warnings().stream().map(Warning::code).toList();
     }
 
-    /** Invariantes de auditabilidade válidas para qualquer resultado. */
+    /**
+     * Invariantes de auditabilidade válidas para qualquer resultado. Desde 10/12/2026 (I3 do PRD §12.2), o resultado
+     * indeterminado tem invariantes próprias: V, B, total e Saldo Livre nulos, com um motivo por categoria sem dados,
+     * e os componentes conhecidos continuam sendo a soma exata das parcelas. As do resultado calculado não mudaram.
+     */
     private static void assertConsistent(SafeBalanceBreakdown b) {
         BigDecimal s = b.balances().stream().map(SafeBalanceBreakdown.BalanceItem::balance)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -100,6 +107,29 @@ class SafeToInvestEngineTest {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal c = b.bills().stream().map(BillReconciler.PendingBill::amount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+        long unknown = b.essentials().stream().filter(i -> i.basis() == AverageBasis.NO_DATA).count();
+        if (b.status() == Status.INDETERMINATE) {
+            assertThat(unknown).isPositive();
+            assertThat(b.reasons()).hasSize((int) unknown);
+            assertThat(b.availableBalance()).isEqualByComparingTo(s);
+            assertThat(b.invoicesTotal()).isEqualByComparingTo(f);
+            assertThat(b.billsTotal()).isEqualByComparingTo(c);
+            assertThat(b.essentialTotal()).isNull();
+            assertThat(b.safetyMargin()).isNull();
+            assertThat(b.totalCommitments()).isNull();
+            assertThat(b.safeToInvest()).isNull();
+            for (EssentialItem i : b.essentials()) {
+                if (i.basis() == AverageBasis.NO_DATA) {
+                    assertThat(i.projected()).isNull();
+                    assertThat(i.dailyAverage()).isNull();
+                    assertThat(i.baseAmount()).isNull();
+                }
+            }
+            return;
+        }
+        assertThat(b.status()).isEqualTo(Status.COMPUTED);
+        assertThat(unknown).isZero();
+        assertThat(b.reasons()).isEmpty();
         BigDecimal v = b.essentials().stream().map(EssentialItem::projected).reduce(BigDecimal.ZERO, BigDecimal::add);
         assertThat(b.availableBalance()).isEqualByComparingTo(s);
         assertThat(b.invoicesTotal()).isEqualByComparingTo(f);
@@ -200,19 +230,117 @@ class SafeToInvestEngineTest {
                 });
     }
 
+    /**
+     * Expectativa alterada em 10/12/2026 (I3 do PRD §12.2, antecipado da S7-10 a pedido do fundador; R-36): sem
+     * nenhum dado, o resultado era "0.00" calculado, com margem de 50,00 pelo piso. Agora V é desconhecido, então o
+     * resultado é indeterminado ({@code null}), e só o déficit mínimo certo (o piso da margem) continua avisado.
+     */
     @Test
-    void zeroBalanceWithoutAnyDataIsSafeZero() {
+    void zeroBalanceWithoutAnyDataIsIndeterminateWithMinimumDeficit() {
         Scenario s = new Scenario();
         s.balance = BigDecimal.ZERO;
         s.historyStart = null;
         SafeBalanceBreakdown b = run(s);
 
-        assertThat(b.safeToInvest()).isEqualByComparingTo("0.00");
+        assertThat(b.status()).isEqualTo(Status.INDETERMINATE);
+        assertThat(b.safeToInvest()).isNull();
         assertThat(b.essentials()).allSatisfy(i -> assertThat(i.basis()).isEqualTo(AverageBasis.NO_DATA));
-        assertThat(b.safetyMargin()).isEqualByComparingTo("50.00");
-        assertThat(b.safetyMarginBasis()).isEqualTo(SafetyMarginBasis.FLOOR);
+        assertThat(b.safetyMargin()).isNull();
         assertThat(codes(b)).contains(WarningCode.SHORT_HISTORY, WarningCode.COMMITMENTS_EXCEED_BALANCE)
                 .filteredOn(c -> c == WarningCode.MISSING_ESTIMATE).hasSize(4);
+        assertThat(b.warnings()).filteredOn(w -> w.code() == WarningCode.COMMITMENTS_EXCEED_BALANCE)
+                .singleElement().satisfies(w -> assertThat(w.amount()).isEqualByComparingTo("50.00"));
+    }
+
+    // ---------- I3 (PRD §12.2; parte da S7-10 antecipada em 10/12/2026, R-36) ----------
+
+    @Test
+    void unknownEssentialMakesTheResultIndeterminate() {
+        Scenario s = new Scenario();
+        s.historyStart = null;
+        s.estimates.put(TransactionCategory.GROCERIES, new BigDecimal("900.00"));
+        s.estimates.put(TransactionCategory.MEALS, new BigDecimal("300.00"));
+        s.estimates.put(TransactionCategory.HEALTH, BigDecimal.ZERO);
+        SafeBalanceBreakdown b = run(s);
+
+        assertThat(b.status()).isEqualTo(Status.INDETERMINATE);
+        assertThat(b.safeToInvest()).as("desconhecido não é zero nem o saldo inteiro").isNull();
+        assertThat(b.essentialTotal()).isNull();
+        assertThat(b.safetyMargin()).isNull();
+        assertThat(b.safetyMarginBasis()).isNull();
+        assertThat(b.totalCommitments()).isNull();
+        // Componentes conhecidos continuam com valor.
+        assertThat(b.availableBalance()).isEqualByComparingTo("5000.00");
+        assertThat(b.invoicesTotal()).isEqualByComparingTo("0.00");
+        assertThat(b.billsTotal()).isEqualByComparingTo("0.00");
+        assertThat(item(b, TransactionCategory.GROCERIES).projected()).isEqualByComparingTo("690.00");
+        EssentialItem transport = item(b, TransactionCategory.TRANSPORT);
+        assertThat(transport.basis()).isEqualTo(AverageBasis.NO_DATA);
+        assertThat(transport.projected()).isNull();
+        assertThat(transport.dailyAverage()).isNull();
+        assertThat(transport.baseAmount()).isNull();
+        assertThat(b.reasons()).singleElement().satisfies(r -> {
+            assertThat(r.code()).isEqualTo(ReasonCode.ESSENTIAL_WITHOUT_DATA);
+            assertThat(r.category()).isEqualTo(TransactionCategory.TRANSPORT);
+            assertThat(r.message()).contains("transporte");
+        });
+    }
+
+    @Test
+    void everyUnknownCategoryHasItsOwnReason() {
+        Scenario s = new Scenario();
+        s.historyStart = null;
+        SafeBalanceBreakdown b = run(s);
+        assertThat(b.status()).isEqualTo(Status.INDETERMINATE);
+        assertThat(b.reasons()).extracting(Reason::category).containsExactly(TransactionCategory.GROCERIES,
+                TransactionCategory.MEALS, TransactionCategory.TRANSPORT, TransactionCategory.HEALTH);
+        assertThat(b.reasons()).extracting(Reason::code).containsOnly(ReasonCode.ESSENTIAL_WITHOUT_DATA);
+    }
+
+    @Test
+    void computedResultsHaveStatusComputedAndNoReasons() {
+        SafeBalanceBreakdown full = run(fullScenario());
+        assertThat(full.status()).isEqualTo(Status.COMPUTED);
+        assertThat(full.reasons()).isEmpty();
+
+        // Zero calculado continua "0.00" e COMPUTED, distinguível do indeterminado (PRD §12.2, teste c).
+        Scenario poor = fullScenario();
+        poor.balance = new BigDecimal("300.00");
+        SafeBalanceBreakdown zero = run(poor);
+        assertThat(zero.status()).isEqualTo(Status.COMPUTED);
+        assertThat(zero.safeToInvest()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void explicitZeroEstimatesAreKnownAndComputed() {
+        Scenario s = new Scenario();
+        s.historyStart = null;
+        for (TransactionCategory c : ESSENTIALS) {
+            s.estimates.put(c, BigDecimal.ZERO);
+        }
+        SafeBalanceBreakdown b = run(s);
+        assertThat(b.status()).isEqualTo(Status.COMPUTED);
+        assertThat(b.safeToInvest()).isEqualByComparingTo("4950.00");
+        assertThat(b.reasons()).isEmpty();
+    }
+
+    @Test
+    void indeterminateStillWarnsWhenKnownCommitmentsAlreadyExceedTheBalance() {
+        Scenario s = new Scenario();
+        s.historyStart = null;
+        s.balance = new BigDecimal("100.00");
+        s.bills.add(bill("Luz", "150.00", 20, false, "ENEL"));
+        SafeBalanceBreakdown b = run(s);
+        assertThat(b.safeToInvest()).isNull();
+        // Piso conhecido: 150,00 + max(50,00; 10% de 150,00) = 200,00 → faltam ao menos 100,00, sem os essenciais.
+        assertThat(b.warnings()).filteredOn(w -> w.code() == WarningCode.COMMITMENTS_EXCEED_BALANCE)
+                .singleElement().satisfies(w -> {
+                    assertThat(w.amount()).isEqualByComparingTo("100.00");
+                    assertThat(w.message()).contains("pelo menos R$ 100,00");
+                });
+
+        s.balance = new BigDecimal("200.00");
+        assertThat(codes(run(s))).doesNotContain(WarningCode.COMMITMENTS_EXCEED_BALANCE);
     }
 
     @Test
@@ -289,11 +417,30 @@ class SafeToInvestEngineTest {
         assertThat(item(b, TransactionCategory.MEALS).projected()).isEqualByComparingTo("230.00");
         assertThat(item(b, TransactionCategory.TRANSPORT).basis()).isEqualTo(AverageBasis.NO_DATA);
         assertThat(item(b, TransactionCategory.HEALTH).basis()).isEqualTo(AverageBasis.ESTIMATE);
-        // V = 996,67; B = 99,667 → 99,67 (HALF_EVEN); total 1096,34 → 5000 − 1096,34 = 3903,66
-        // (antes da D-07: V = 996,59, B = 99,66, livre 3903,75).
+        // Expectativa alterada em 10/12/2026 (I3 do PRD §12.2; R-36): transporte sem estimativa deixava V = 996,67,
+        // B = 99,67 e livre 3903,66, como se o transporte custasse zero. Agora o resultado é indeterminado. A conta
+        // de centavos da D-07 com as quatro categorias conhecidas está em firstMonthWithEveryEstimateRoundsOnlyTheTotal.
+        assertThat(b.status()).isEqualTo(Status.INDETERMINATE);
+        assertThat(b.safetyMargin()).isNull();
+        assertThat(b.safeToInvest()).isNull();
+        assertThat(codes(b)).containsExactly(WarningCode.SHORT_HISTORY, WarningCode.MISSING_ESTIMATE);
+    }
+
+    @Test
+    void firstMonthWithEveryEstimateRoundsOnlyTheTotal() {
+        Scenario s = new Scenario();
+        s.historyStart = LocalDate.of(2026, 3, 1);
+        s.estimates.put(TransactionCategory.GROCERIES, new BigDecimal("1000.00"));
+        s.estimates.put(TransactionCategory.MEALS, new BigDecimal("300.00"));
+        s.estimates.put(TransactionCategory.TRANSPORT, BigDecimal.ZERO);
+        s.estimates.put(TransactionCategory.HEALTH, BigDecimal.ZERO);
+        SafeBalanceBreakdown b = run(s);
+        // V = 766,67 + 230,00 = 996,67; B = 99,667 → 99,67 (HALF_EVEN); 5000 − 1096,34 = 3903,66.
+        assertThat(b.status()).isEqualTo(Status.COMPUTED);
+        assertThat(b.essentialTotal()).isEqualByComparingTo("996.67");
         assertThat(b.safetyMargin()).isEqualByComparingTo("99.67");
         assertThat(b.safeToInvest()).isEqualByComparingTo("3903.66");
-        assertThat(codes(b)).containsExactly(WarningCode.SHORT_HISTORY, WarningCode.MISSING_ESTIMATE);
+        assertThat(codes(b)).containsExactly(WarningCode.SHORT_HISTORY);
     }
 
     /**

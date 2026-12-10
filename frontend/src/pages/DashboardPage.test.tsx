@@ -1,7 +1,7 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Account } from '../api/types';
-import { breakdown, plan } from '../test/fixtures';
+import { breakdown, indeterminate, indeterminatePlan, plan, projection } from '../test/fixtures';
 import { renderWithProviders, stubApi } from '../test/render';
 import { DashboardPage } from './DashboardPage';
 
@@ -41,6 +41,94 @@ describe('DashboardPage — Saldo Livre', () => {
     expect(await screen.findByText('Não foi possível obter dados agora.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /tentar de novo/i }));
     expect(await screen.findByTestId('safe-to-invest')).toBeInTheDocument();
+  });
+});
+
+describe('DashboardPage — Saldo Livre indeterminado (PRD §12.2, teste f; antecipado da S7-10)', () => {
+  const profile = { netSalary: '3500.00', payday: 5, estimateGroceriesMonthly: '900.00', estimateMealsMonthly: '300.00',
+    estimateTransportMonthly: null, estimateHealthMonthly: null, reserveMonths: 3, safetyFloor: '50.00',
+    safetyPercent: '0.10000000', minContribution: '10.00', targetFixedIncome: '0.60000000', targetEquity: '0.25000000',
+    targetReits: '0.15000000', onboardingComplete: true };
+
+  it('sem plano nem valor derivado; informar as estimativas pelo painel recalcula até o valor aparecer', async () => {
+    let saved = { ...profile };
+    const missing = () => (['TRANSPORT', 'HEALTH'] as const).filter((c) =>
+      (c === 'TRANSPORT' ? saved.estimateTransportMonthly : saved.estimateHealthMonthly) === null);
+    const puts: Record<string, unknown>[] = [];
+    stubApi({
+      'GET /api/v1/profile': () => ({ body: saved }),
+      'PUT /api/v1/profile': (init) => {
+        const body = JSON.parse(String(init.body));
+        puts.push(body);
+        saved = { ...saved, ...body };
+        return { body: saved };
+      },
+      'GET /api/v1/cashflow/safe-balance': () => ({ body: missing().length ? indeterminate([...missing()]) : breakdown() }),
+      'GET /api/v1/plan/today': () => ({ body: missing().length ? indeterminatePlan([...missing()]) : plan() }),
+      'GET /api/v1/plan/simulation': { body: projection() },
+      'GET /api/v1/accounts': { body: [] },
+    });
+    renderWithProviders(<DashboardPage />);
+
+    expect(await screen.findByRole('heading', { name: /ainda não dá para calcular com segurança/i })).toBeInTheDocument();
+    expect(screen.queryByTestId('safe-to-invest')).not.toBeInTheDocument();
+    expect(await screen.findByText(/seu plano aparece aqui/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Já investi esse valor' })).not.toBeInTheDocument();
+
+    // Uma categoria de cada vez: a outra continua faltando e o valor segue indeterminado.
+    await userEvent.type(screen.getByLabelText(/Transporte/), '200');
+    await userEvent.click(screen.getByRole('button', { name: /calcular meu saldo livre/i }));
+    expect(puts[0]).toMatchObject({ netSalary: '3500.00', payday: 5, estimateGroceriesMonthly: '900.00',
+      estimateMealsMonthly: '300.00', estimateTransportMonthly: '200.00', estimateHealthMonthly: null });
+    await waitFor(() => expect(screen.queryByLabelText(/Transporte/)).not.toBeInTheDocument());
+    expect(screen.getByLabelText(/Saúde/)).toBeInTheDocument();
+    expect(screen.queryByTestId('safe-to-invest')).not.toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText(/Saúde/), '0');
+    await userEvent.click(screen.getByRole('button', { name: /calcular meu saldo livre/i }));
+    expect(await screen.findByTestId('safe-to-invest')).toHaveTextContent('R$ 2.765,90');
+    expect(puts[1]).toMatchObject({ estimateTransportMonthly: '200.00', estimateHealthMonthly: '0.00' });
+  });
+
+  it('relê o perfil antes de gravar: não devolve ao banco uma estimativa velha do cache (revisão de 10/12/2026)', async () => {
+    // O cache tem mercado 900,00; outra aba já subiu para 1.500,00 no servidor.
+    let server = { ...profile, estimateGroceriesMonthly: '1500.00' };
+    const puts: Record<string, unknown>[] = [];
+    stubApi({
+      'GET /api/v1/profile': () => ({ body: server }),
+      'PUT /api/v1/profile': (init) => {
+        const body = JSON.parse(String(init.body));
+        puts.push(body);
+        server = { ...server, ...body };
+        return { body: server };
+      },
+      'GET /api/v1/cashflow/safe-balance': { body: indeterminate(['TRANSPORT']) },
+      'GET /api/v1/plan/today': { body: indeterminatePlan(['TRANSPORT']) },
+      'GET /api/v1/plan/simulation': { body: projection() },
+      'GET /api/v1/accounts': { body: [] },
+    });
+    const { queryClient } = renderWithProviders(<DashboardPage />);
+    // Como no app (lib/queryClient.ts): o perfil em cache vale 30 s e não é relido ao montar o formulário.
+    queryClient.setQueryDefaults(['profile'], { staleTime: 30_000 });
+    queryClient.setQueryData(['profile'], profile);
+    await userEvent.type(await screen.findByLabelText(/Transporte/), '200');
+    await userEvent.click(screen.getByRole('button', { name: /calcular meu saldo livre/i }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).toMatchObject({ estimateGroceriesMonthly: '1500.00', estimateTransportMonthly: '200.00' });
+    expect(await screen.findByText(/Estimativa salva/)).toHaveAttribute('role', 'status');
+  });
+
+  it('o simulador começa num valor genérico, sem relação com o Saldo Livre', async () => {
+    stubApi({
+      'GET /api/v1/profile': { body: profile },
+      'GET /api/v1/cashflow/safe-balance': { body: indeterminate(['TRANSPORT']) },
+      'GET /api/v1/plan/today': { body: indeterminatePlan(['TRANSPORT']) },
+      'GET /api/v1/plan/simulation': { body: projection() },
+      'GET /api/v1/accounts': { body: [] },
+    });
+    renderWithProviders(<DashboardPage />);
+    expect(await screen.findByText('Quanto isso pode virar', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByText(/Se você aportar/).textContent).toContain('R$ 100,00');
   });
 });
 

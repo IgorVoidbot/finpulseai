@@ -1,7 +1,10 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { breakdown } from '../test/fixtures';
+import { breakdown, indeterminate } from '../test/fixtures';
+import { renderWithProviders, stubApi } from '../test/render';
 import { SafeBalanceCard } from './SafeBalanceCard';
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('SafeBalanceCard', () => {
   it('mostra o Saldo Livre em destaque e cada dedução formatada', () => {
@@ -98,5 +101,44 @@ describe('SafeBalanceCard', () => {
     const row = screen.getByText('Faturas do cartão até o salário').closest('li') as HTMLElement;
     expect(row).toHaveTextContent('−R$ 0,00');
     expect(screen.getByText('Conta no cartão sem cartão cadastrado')).toBeInTheDocument();
+  });
+
+  describe('indeterminado (PRD §12.2, critério I3; antecipado da S7-10)', () => {
+    const profileRoute = { 'GET /api/v1/profile': { body: { netSalary: '3500.00', payday: 5 } } };
+
+    it('não mostra nenhum valor de Saldo Livre e diz o que falta, por categoria', async () => {
+      stubApi(profileRoute);
+      renderWithProviders(<SafeBalanceCard data={indeterminate(['TRANSPORT', 'HEALTH'])} />);
+      expect(screen.queryByTestId('safe-to-invest')).not.toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /ainda não dá para calcular com segurança/i })).toBeInTheDocument();
+      expect(screen.queryByText('R$ 0,00')).not.toBeInTheDocument();
+      // Nenhuma linha de total de Saldo Livre nem de margem: ambos dependem do que falta.
+      expect(screen.queryByText('Margem de segurança')).not.toBeInTheDocument();
+      expect(screen.queryByText('Saldo Livre', { selector: 'span' })).not.toBeInTheDocument();
+      expect(screen.getByLabelText(/Transporte/)).toBeInTheDocument();
+      expect(screen.getByLabelText(/Saúde/)).toBeInTheDocument();
+      expect(screen.queryByLabelText(/Mercado/)).not.toBeInTheDocument();
+    });
+
+    it('agrupa a informação: sem a pilha de avisos "Estimativa ausente" e "Pouco histórico"', () => {
+      stubApi(profileRoute);
+      renderWithProviders(<SafeBalanceCard data={indeterminate(['GROCERIES', 'MEALS', 'TRANSPORT', 'HEALTH'])} />);
+      expect(screen.queryByText('Estimativa ausente')).not.toBeInTheDocument();
+      expect(screen.queryByText('Pouco histórico')).not.toBeInTheDocument();
+    });
+
+    it('mostra o que já se sabe e mantém o aviso de déficit mínimo', () => {
+      stubApi(profileRoute);
+      renderWithProviders(<SafeBalanceCard data={indeterminate(['TRANSPORT'], {
+        warnings: [{ code: 'COMMITMENTS_EXCEED_BALANCE', amount: '100.00',
+          message: 'Seus compromissos já conhecidos até o próximo salário superam o saldo em pelo menos R$ 100,00.' }],
+      })} />);
+      const row = (label: string) => screen.getByText(label).closest('li') as HTMLElement;
+      expect(row('Saldo em conta corrente')).toHaveTextContent('+R$ 5.000,00');
+      expect(row('Faturas do cartão até o salário')).toHaveTextContent('−R$ 800,00');
+      expect(row('Contas fixas pendentes')).toHaveTextContent('−R$ 150,00');
+      expect(row('Gastos essenciais (23 dias)')).toHaveTextContent('a informar');
+      expect(screen.getByRole('alert')).toHaveTextContent('pelo menos R$ 100,00');
+    });
   });
 });

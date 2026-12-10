@@ -78,11 +78,18 @@ export interface CardInvoice {
 export interface PendingBill { billId: string; name: string; dueDate: string; amount: DecimalString; overdue: boolean }
 
 export interface EssentialItem {
-  category: TransactionCategory; dailyAverage: DecimalString; days: number; projected: DecimalString;
+  /** Com basis NO_DATA, dailyAverage, projected e baseAmount são null (desconhecido não é zero). */
+  category: TransactionCategory; dailyAverage: DecimalString | null; days: number; projected: DecimalString | null;
   basis: 'HISTORY' | 'PARTIAL_HISTORY' | 'ESTIMATE' | 'NO_DATA';
   /** D-07: projected = baseAmount × days ÷ baseDays, arredondado só no total. dailyAverage é só informativa. */
-  baseAmount: DecimalString; baseDays: number;
+  baseAmount: DecimalString | null; baseDays: number;
 }
+
+/** PRD §12.2: calculado (zero ou positivo) ou indeterminado (safeToInvest null, com motivos). */
+export type SafeBalanceStatus = 'COMPUTED' | 'INDETERMINATE';
+
+/** Motivo que impede o cálculo. ESSENTIAL_WITHOUT_DATA = critério I3 (categoria sem histórico nem estimativa). */
+export interface Reason { code: 'ESSENTIAL_WITHOUT_DATA'; message: string; category: TransactionCategory | null }
 
 export interface SafeBalanceBreakdown {
   today: string; nextPayday: string; cycleStart: string; daysRemaining: number;
@@ -90,10 +97,12 @@ export interface SafeBalanceBreakdown {
   balances: { accountId: string; name: string; balance: DecimalString; balanceAsOf: string }[];
   invoicesTotal: DecimalString; invoices: CardInvoice[];
   billsTotal: DecimalString; bills: PendingBill[];
-  essentialTotal: DecimalString; essentials: EssentialItem[];
-  safetyMargin: DecimalString; safetyMarginBasis: 'FLOOR' | 'PERCENT';
-  totalCommitments: DecimalString; safeToInvest: DecimalString;
+  /** Os quatro campos abaixo (e safetyMarginBasis) são null quando status = INDETERMINATE. */
+  essentialTotal: DecimalString | null; essentials: EssentialItem[];
+  safetyMargin: DecimalString | null; safetyMarginBasis: 'FLOOR' | 'PERCENT' | null;
+  totalCommitments: DecimalString | null; safeToInvest: DecimalString | null;
   warnings: Warning[];
+  status: SafeBalanceStatus; reasons: Reason[];
 }
 
 export type AssetClass = 'RESERVE_LIQUID' | 'FIXED_INCOME' | 'EQUITY' | 'REIT';
@@ -146,13 +155,23 @@ export interface Explanation { blocks: ExplanationBlock[]; source: 'TEMPLATE' | 
 
 export interface PlanResponse {
   today: string;
-  safeBalance: { safeToInvest: DecimalString; nextPayday: string; daysRemaining: number; warnings: Warning[] };
-  plan: PlanView;
-  simulatedMonthlyContribution: DecimalString;
+  safeBalance: { safeToInvest: DecimalString | null; nextPayday: string; daysRemaining: number; warnings: Warning[];
+    status: SafeBalanceStatus; reasons: Reason[] };
+  /** null com o Saldo Livre indeterminado (PRD §12.2): nada derivado dele, nem simulação nem mercado. */
+  plan: PlanView | null;
+  simulatedMonthlyContribution: DecimalString | null;
   projection: ProjectionResult | null;
-  market: MarketInfo;
+  market: MarketInfo | null;
   explanation: Explanation | null;
   disclaimer: string;
+}
+
+/** Plano com o Saldo Livre calculado: plano, aporte simulado e mercado presentes. */
+export type ActionablePlan = PlanResponse & { plan: PlanView; simulatedMonthlyContribution: DecimalString;
+  market: MarketInfo };
+
+export function isActionablePlan(p: PlanResponse): p is ActionablePlan {
+  return p.plan !== null && p.simulatedMonthlyContribution !== null && p.market !== null;
 }
 
 export interface Transaction {

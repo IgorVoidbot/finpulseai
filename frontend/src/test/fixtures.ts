@@ -1,4 +1,4 @@
-import type { PlanResponse, ProjectionResult, SafeBalanceBreakdown } from '../api/types';
+import type { ActionablePlan, PlanResponse, ProjectionResult, SafeBalanceBreakdown, TransactionCategory } from '../api/types';
 
 export function breakdown(overrides: Partial<SafeBalanceBreakdown> = {}): SafeBalanceBreakdown {
   return {
@@ -18,8 +18,45 @@ export function breakdown(overrides: Partial<SafeBalanceBreakdown> = {}): SafeBa
       { category: 'HEALTH', dailyAverage: '2.00', days: 23, projected: '46.00', basis: 'HISTORY', baseAmount: '60.00', baseDays: 30 },
     ],
     safetyMargin: '203.10', safetyMarginBasis: 'PERCENT', totalCommitments: '2234.10', safeToInvest: '2765.90',
-    warnings: [],
+    warnings: [], status: 'COMPUTED', reasons: [],
     ...overrides,
+  };
+}
+
+const MISSING_LABEL: Partial<Record<TransactionCategory, string>> = {
+  GROCERIES: 'mercado', MEALS: 'refeições', TRANSPORT: 'transporte', HEALTH: 'saúde',
+};
+
+/** Saldo Livre indeterminado (critério I3): as categorias dadas não têm histórico nem estimativa. */
+export function indeterminate(missing: TransactionCategory[], overrides: Partial<SafeBalanceBreakdown> = {}): SafeBalanceBreakdown {
+  const base = breakdown();
+  return {
+    ...base,
+    essentials: base.essentials.map((e) => (missing.includes(e.category)
+      ? { ...e, basis: 'NO_DATA', dailyAverage: null, projected: null, baseAmount: null }
+      : { ...e, basis: 'ESTIMATE' })),
+    essentialTotal: null, safetyMargin: null, safetyMarginBasis: null, totalCommitments: null, safeToInvest: null,
+    status: 'INDETERMINATE',
+    reasons: missing.map((category) => ({ code: 'ESSENTIAL_WITHOUT_DATA' as const, category,
+      message: `Falta saber quanto você gasta por mês com ${MISSING_LABEL[category]}.` })),
+    warnings: [
+      { code: 'SHORT_HISTORY', message: 'Menos de 14 dias de histórico: usando as estimativas do seu cadastro.', amount: null },
+      ...missing.map((category) => ({ code: 'MISSING_ESTIMATE' as const, amount: null,
+        message: `Sem histórico nem estimativa para ${MISSING_LABEL[category]}. Informe uma estimativa no seu perfil.` })),
+    ],
+    ...overrides,
+  };
+}
+
+/** Plano com o Saldo Livre indeterminado: sem plano, simulação nem mercado (PRD §12.2). */
+export function indeterminatePlan(missing: TransactionCategory[]): PlanResponse {
+  const b = indeterminate(missing);
+  return {
+    today: b.today,
+    safeBalance: { safeToInvest: null, nextPayday: b.nextPayday, daysRemaining: b.daysRemaining, warnings: b.warnings,
+      status: 'INDETERMINATE', reasons: b.reasons },
+    plan: null, simulatedMonthlyContribution: null, projection: null, market: null, explanation: null,
+    disclaimer: 'Conteúdo educacional.',
   };
 }
 
@@ -44,10 +81,11 @@ export function projection(): ProjectionResult {
   };
 }
 
-export function plan(overrides: Partial<PlanResponse> = {}): PlanResponse {
+export function plan(overrides: Partial<ActionablePlan> = {}): ActionablePlan {
   return {
     today: '2026-03-10',
-    safeBalance: { safeToInvest: '300.00', nextPayday: '2026-04-02', daysRemaining: 23, warnings: [] },
+    safeBalance: { safeToInvest: '300.00', nextPayday: '2026-04-02', daysRemaining: 23, warnings: [],
+      status: 'COMPUTED', reasons: [] },
     plan: {
       amount: '300.00', rules: ['R1_RESERVE_FIRST', 'R2_TARGET_ALLOCATION', 'R5_MAX_ASSETS'],
       items: [

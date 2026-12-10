@@ -3,7 +3,7 @@ import { CheckCircle2, Coins, PiggyBank } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError } from '../api/client';
 import { planApi } from '../api/endpoints';
-import type { ContributionItemRequest, PlanItem, PlanResponse } from '../api/types';
+import type { ActionablePlan, ContributionItemRequest, PlanItem } from '../api/types';
 import { formatBRL, signOf } from '../lib/format';
 import { ASSET_CLASS_LABELS, RULE_LABELS } from '../lib/labels';
 import { AllocationBar } from './AllocationBar';
@@ -37,7 +37,7 @@ const CLASS_ACCENT: Record<PlanItem['assetClass'], string> = {
   RESERVE_LIQUID: 'text-cyan-300', FIXED_INCOME: 'text-emerald-300', EQUITY: 'text-indigo-300', REIT: 'text-amber-300',
 };
 
-export function InvestmentPlanCard({ data }: { data: PlanResponse }) {
+export function InvestmentPlanCard({ data }: { data: ActionablePlan }) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const { plan } = data;

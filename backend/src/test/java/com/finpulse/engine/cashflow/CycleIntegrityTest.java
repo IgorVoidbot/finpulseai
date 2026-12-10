@@ -220,15 +220,8 @@ class CycleIntegrityTest {
         assertThat(result.safeToInvest()).isEqualByComparingTo("400.00");
     }
 
-    @Test
-    void m15CurrentlyWarnsButReleasesFullBalanceForUnknownEssentials() {
-        var result = essentials(List.of(), Map.of());
-        assertThat(result.essentials()).singleElement().satisfies(item ->
-                assertThat(item.basis()).isEqualTo(AverageBasis.NO_DATA));
-        assertThat(result.warnings()).extracting(Warning::code).contains(WarningCode.MISSING_ESTIMATE);
-        assertThat(result.essentialTotal()).isEqualByComparingTo("0.00");
-        assertThat(result.safeToInvest()).isEqualByComparingTo("500.00");
-    }
+    // A caracterização do comportamento anterior (essencial desconhecido contado como zero, livre 500,00) saiu da
+    // suíte em 10/12/2026, quando o I3 do PRD §12.2 foi antecipado da S7-10; o observado fica na MATRIX.md (M-15).
 
     @Test
     void m15ExplicitZeroEstimateIsKnown() {
@@ -239,8 +232,8 @@ class CycleIntegrityTest {
         assertThat(result.safeToInvest()).isEqualByComparingTo("500.00");
     }
 
+    // Habilitado em 10/12/2026: o critério I3 do PRD §12.2 foi antecipado da S7-10 (pedido do fundador).
     @Test
-    @Disabled("R-36: reproduz saldo acionável com essenciais desconhecidos; habilitar na S7-10")
     void m15UnknownEssentialsRequireIndeterminateAmount() {
         var result = essentials(List.of(), Map.of());
         assertThat(result.warnings()).extracting(Warning::code).contains(WarningCode.MISSING_ESTIMATE);

@@ -73,11 +73,19 @@ public abstract class AbstractIntegrityIT extends AbstractIntegrationTest {
                 .param("accountId", accountId).header(HttpHeaders.AUTHORIZATION, bearer));
     }
 
-    /** Perfil mínimo para o Saldo Livre: salário no dia 5. Com o relógio fixo, o ciclo começa em 02/04 (o dia 5 de abril cai num domingo e 03/04/2026 é Sexta-feira Santa). */
+    /**
+     * Perfil para o Saldo Livre: salário no dia 5. Com o relógio fixo, o ciclo começa em 02/04 (o dia 5 de abril
+     * cai num domingo e 03/04/2026 é Sexta-feira Santa). As quatro categorias essenciais vêm declaradas. Desde
+     * 10/12/2026 (critério I3 do PRD §12.2), uma categoria sem estimativa deixa o Saldo Livre indeterminado; as três
+     * declaradas como zero produzem os mesmos números de antes (a categoria sem dados contava zero) e mantêm os
+     * controles "Saldo Livre determinado".
+     */
     protected void completeProfile(String bearer) throws Exception {
         mvc.perform(put("/api/v1/profile").header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json("{'netSalary':'4500.00','payday':5,'estimateGroceriesMonthly':'900.00'}")))
+                        .content(json("{'netSalary':'4500.00','payday':5,'estimateGroceriesMonthly':'900.00',"
+                                + "'estimateMealsMonthly':'0','estimateTransportMonthly':'0',"
+                                + "'estimateHealthMonthly':'0'}")))
                 .andExpect(status().isOk());
     }
 

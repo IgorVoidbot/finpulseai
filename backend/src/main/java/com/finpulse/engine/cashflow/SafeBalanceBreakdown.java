@@ -13,6 +13,11 @@ import java.util.UUID;
  * Todos os valores monetários têm escala 2, e cada total é a soma exata das parcelas exibidas.
  *
  * <pre>safeToInvest = max(0, availableBalance − (invoicesTotal + billsTotal + essentialTotal + safetyMargin))</pre>
+ *
+ * <p>Com {@code status = INDETERMINATE} (PRD §12.2, critério I3), {@code safeToInvest}, {@code essentialTotal},
+ * {@code safetyMargin}, {@code safetyMarginBasis} e {@code totalCommitments} são {@code null}: desconhecido não é
+ * zero. Os componentes conhecidos (saldo, faturas e contas fixas) continuam com valor, e {@code reasons} diz o que
+ * falta.
  */
 public record SafeBalanceBreakdown(
         LocalDate today,
@@ -31,7 +36,27 @@ public record SafeBalanceBreakdown(
         SafetyMarginBasis safetyMarginBasis,
         BigDecimal totalCommitments,
         BigDecimal safeToInvest,
-        List<Warning> warnings) {
+        List<Warning> warnings,
+        Status status,
+        List<Reason> reasons) {
+
+    /** PRD §12.2: calculado (zero ou positivo) ou indeterminado ({@code safeToInvest = null}). */
+    public enum Status { COMPUTED, INDETERMINATE }
+
+    /**
+     * Motivo que impede o cálculo (código estável + texto). {@code category} identifica a categoria essencial quando
+     * o motivo é dela; senão, {@code null}.
+     */
+    public record Reason(ReasonCode code, String message, TransactionCategory category) {
+    }
+
+    public enum ReasonCode {
+        /**
+         * Critério I3 do PRD §12.2: categoria essencial sem histórico suficiente e sem estimativa informada
+         * (estimativa ausente ≠ estimativa zero informada). Antecipado da S7-10 em 10/12/2026.
+         */
+        ESSENTIAL_WITHOUT_DATA
+    }
 
     public record BalanceItem(UUID accountId, String name, BigDecimal balance, LocalDate balanceAsOf) {
     }
@@ -40,7 +65,8 @@ public record SafeBalanceBreakdown(
      * Projeção de uma categoria essencial (D-07): {@code projected = normalize(baseAmount × days ÷ baseDays)}, com
      * arredondamento só no total. {@code baseAmount} é o gasto líquido na janela do histórico ou a estimativa mensal,
      * e {@code baseDays} é o tamanho dessa janela (30 para a estimativa). {@code dailyAverage} é só informativa
-     * (≈ {@code baseAmount ÷ baseDays}, arredondada) e não entra na conta.
+     * (≈ {@code baseAmount ÷ baseDays}, arredondada) e não entra na conta. Com {@code basis = NO_DATA},
+     * {@code dailyAverage}, {@code projected} e {@code baseAmount} são {@code null}.
      */
     public record EssentialItem(TransactionCategory category, BigDecimal dailyAverage, int days,
             BigDecimal projected, AverageBasis basis, BigDecimal baseAmount, int baseDays) {
@@ -56,7 +82,10 @@ public record SafeBalanceBreakdown(
          * histórico (de cobertura não comprovada) fica abaixo da estimativa (R-04/R-38).
          */
         ESTIMATE,
-        /** Sem histórico suficiente e sem estimativa: projeção zero (gera aviso). */
+        /**
+         * Sem histórico suficiente e sem estimativa: valores {@code null} e o resultado fica indeterminado (I3).
+         * Antes de 10/12/2026, a projeção era zero.
+         */
         NO_DATA
     }
 

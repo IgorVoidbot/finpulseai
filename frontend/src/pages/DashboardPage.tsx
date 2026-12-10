@@ -1,15 +1,36 @@
 import { useQuery } from '@tanstack/react-query';
+import { PiggyBank } from 'lucide-react';
 import { lazy, Suspense, useCallback, useState } from 'react';
 import { cashflowApi, planApi } from '../api/endpoints';
+import { isActionablePlan } from '../api/types';
 import { InvestmentPlanCard } from '../components/InvestmentPlanCard';
 import { QuickActions } from '../components/QuickActions';
 import { SafeBalanceCard } from '../components/SafeBalanceCard';
+import { Card } from '../components/ui/Card';
 import { ErrorState, LoadingCard } from '../components/ui/States';
 import { Toast } from '../components/ui/Toast';
 
 // Recharts é pesado: o simulador carrega sob demanda, sem atrasar o Saldo Livre.
 const CompoundSimulatorChart = lazy(() =>
   import('../components/CompoundSimulatorChart').then((m) => ({ default: m.CompoundSimulatorChart })));
+
+/** Valor inicial genérico do simulador quando não há plano: sem relação com o Saldo Livre (PRD §12.2). */
+const GENERIC_MONTHLY = '100.00';
+
+/** Lugar do plano enquanto o Saldo Livre não pode ser calculado: nada de valor, só o que vem depois. */
+function PlanPlaceholder() {
+  return (
+    <Card aria-labelledby="plan-placeholder-title">
+      <p id="plan-placeholder-title" className="flex items-center gap-2 text-base font-semibold text-slate-100">
+        <PiggyBank className="size-5 text-cyan-300" aria-hidden /> Seu plano de hoje
+      </p>
+      <p className="mt-3 text-sm leading-relaxed text-slate-300">
+        Seu plano aparece aqui assim que o Saldo Livre puder ser calculado: quanto vai para a reserva de emergência
+        primeiro e por quê.
+      </p>
+    </Card>
+  );
+}
 
 export function DashboardPage() {
   const safeBalance = useQuery({ queryKey: ['safe-balance'], queryFn: cashflowApi.safeBalance });
@@ -38,13 +59,18 @@ export function DashboardPage() {
         <div className="min-w-0">
           {plan.isPending && <LoadingCard label="Montando seu plano" lines={7} />}
           {plan.isError && <ErrorState message={plan.error.message} onRetry={() => void plan.refetch()} />}
-          {plan.isSuccess && <InvestmentPlanCard data={plan.data} />}
+          {plan.isSuccess && (isActionablePlan(plan.data) ? <InvestmentPlanCard data={plan.data} /> : <PlanPlaceholder />)}
         </div>
         {plan.isSuccess && (
           <div className="min-w-0 lg:col-span-2">
             <Suspense fallback={<LoadingCard label="Carregando simulador" lines={5} />}>
-              <CompoundSimulatorChart initialMonthly={plan.data.simulatedMonthlyContribution}
-                initialProjection={plan.data.projection} />
+              {/* Sem plano (Saldo Livre indeterminado), o simulador começa num valor genérico e busca a projeção. */}
+              {isActionablePlan(plan.data) ? (
+                <CompoundSimulatorChart key="plan" initialMonthly={plan.data.simulatedMonthlyContribution}
+                  initialProjection={plan.data.projection} />
+              ) : (
+                <CompoundSimulatorChart key="generic" initialMonthly={GENERIC_MONTHLY} initialProjection={null} />
+              )}
             </Suspense>
           </div>
         )}

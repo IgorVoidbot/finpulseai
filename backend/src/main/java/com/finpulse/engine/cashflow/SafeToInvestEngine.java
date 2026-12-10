@@ -8,7 +8,10 @@ import com.finpulse.engine.cashflow.CashflowModel.Tx;
 import com.finpulse.engine.cashflow.SafeBalanceBreakdown.AverageBasis;
 import com.finpulse.engine.cashflow.SafeBalanceBreakdown.BalanceItem;
 import com.finpulse.engine.cashflow.SafeBalanceBreakdown.EssentialItem;
+import com.finpulse.engine.cashflow.SafeBalanceBreakdown.Reason;
+import com.finpulse.engine.cashflow.SafeBalanceBreakdown.ReasonCode;
 import com.finpulse.engine.cashflow.SafeBalanceBreakdown.SafetyMarginBasis;
+import com.finpulse.engine.cashflow.SafeBalanceBreakdown.Status;
 import com.finpulse.engine.cashflow.SafeBalanceBreakdown.Warning;
 import com.finpulse.engine.cashflow.SafeBalanceBreakdown.WarningCode;
 import com.finpulse.shared.money.Money;
@@ -39,6 +42,9 @@ import java.util.UUID;
  *   B = max(piso, p × (F + C + V))
  *   D = dias de hoje (exclusivo) até o próximo salário efetivo (inclusivo)
  * </pre>
+ *
+ * Categoria essencial sem histórico nem estimativa (critério I3 do PRD §12.2): V é desconhecido e o resultado sai
+ * {@code INDETERMINATE}, com {@code safeToInvest = null} e um motivo por categoria.
  */
 public final class SafeToInvestEngine {
 
@@ -149,13 +155,25 @@ public final class SafeToInvestEngine {
 
         // V — gastos variáveis essenciais
         List<EssentialItem> essentials = essentials(in, days, warnings);
+        List<Reason> reasons = new ArrayList<>();
+        for (EssentialItem item : essentials) {
+            if (item.basis() == AverageBasis.NO_DATA) {
+                reasons.add(new Reason(ReasonCode.ESSENTIAL_WITHOUT_DATA,
+                        "Falta saber quanto você gasta por mês com " + label(item.category()) + ".", item.category()));
+            }
+        }
+        BigDecimal knownSubtotal = invoicesTotal.add(billsTotal);
+        if (!reasons.isEmpty()) {
+            return indeterminate(in, today, nextPayday, cycleStart, days, available, balances, invoicesTotal, invoices,
+                    billsTotal, bills, essentials, knownSubtotal, warnings, reasons);
+        }
         BigDecimal essentialTotal = Money.ZERO;
         for (EssentialItem item : essentials) {
             essentialTotal = essentialTotal.add(item.projected());
         }
 
         // B — margem de segurança
-        BigDecimal subtotal = invoicesTotal.add(billsTotal).add(essentialTotal);
+        BigDecimal subtotal = knownSubtotal.add(essentialTotal);
         BigDecimal percentMargin = Money.normalize(subtotal.multiply(in.safetyPercent(), Money.MC));
         BigDecimal floor = Money.normalize(in.safetyFloor());
         boolean floorWins = floor.compareTo(percentMargin) >= 0;
@@ -172,7 +190,32 @@ public final class SafeToInvestEngine {
 
         return new SafeBalanceBreakdown(today, nextPayday, cycleStart, days, available, balances, invoicesTotal,
                 invoices, billsTotal, bills, essentialTotal, essentials, margin,
-                floorWins ? SafetyMarginBasis.FLOOR : SafetyMarginBasis.PERCENT, totalCommitments, safe, warnings);
+                floorWins ? SafetyMarginBasis.FLOOR : SafetyMarginBasis.PERCENT, totalCommitments, safe, warnings,
+                Status.COMPUTED, List.of());
+    }
+
+    /**
+     * Critério I3 do PRD §12.2 (antecipado da S7-10): com uma categoria essencial sem histórico nem estimativa, V é
+     * desconhecido, então V, B, o total e o Saldo Livre saem {@code null}. Na dúvida, nenhum número acionável.
+     * Se os compromissos já conhecidos mais a menor margem possível superam o saldo, o déficit mínimo é avisado:
+     * V ≥ 0 e B ≥ max(piso, p × (F + C)), então esse déficit é certo.
+     */
+    private static SafeBalanceBreakdown indeterminate(SafeToInvestInput in, LocalDate today, LocalDate nextPayday,
+            LocalDate cycleStart, int days, BigDecimal available, List<BalanceItem> balances, BigDecimal invoicesTotal,
+            List<CardInvoice> invoices, BigDecimal billsTotal, List<PendingBill> bills, List<EssentialItem> essentials,
+            BigDecimal knownSubtotal, List<Warning> warnings, List<Reason> reasons) {
+        BigDecimal minimumMargin = Money.normalize(in.safetyFloor())
+                .max(Money.normalize(knownSubtotal.multiply(in.safetyPercent(), Money.MC)));
+        BigDecimal minimumDeficit = knownSubtotal.add(minimumMargin).subtract(available);
+        if (minimumDeficit.signum() > 0) {
+            warnings.add(new Warning(WarningCode.COMMITMENTS_EXCEED_BALANCE,
+                    "Seus compromissos já conhecidos até o próximo salário superam o saldo em pelo menos "
+                            + brl(minimumDeficit) + ", sem contar os gastos essenciais que faltam informar."
+                            + " Evite novos gastos não essenciais.", minimumDeficit));
+        }
+        return new SafeBalanceBreakdown(today, nextPayday, cycleStart, days, available, balances, invoicesTotal,
+                invoices, billsTotal, bills, null, essentials, null, null, null, null, warnings,
+                Status.INDETERMINATE, List.copyOf(reasons));
     }
 
     private List<EssentialItem> essentials(SafeToInvestInput in, int days, List<Warning> warnings) {
@@ -213,11 +256,12 @@ public final class SafeToInvestEngine {
                 BigDecimal estimate = in.monthlyEstimates().get(category);
                 baseDays = FULL_HISTORY_DAYS;
                 if (estimate == null) {
-                    itemBasis = AverageBasis.NO_DATA;
-                    base = Money.ZERO;
+                    // I3: desconhecido não é zero. Sem base, a categoria sai sem valores (PRD §12.2).
                     warnings.add(new Warning(WarningCode.MISSING_ESTIMATE,
                             "Sem histórico nem estimativa para " + label(category)
                                     + ". Informe uma estimativa no seu perfil.", null));
+                    items.add(new EssentialItem(category, null, days, null, AverageBasis.NO_DATA, null, baseDays));
+                    continue;
                 } else {
                     base = estimate;
                 }

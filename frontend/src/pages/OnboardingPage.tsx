@@ -285,7 +285,12 @@ export function OnboardingPage() {
         {step === 2 && (
           <>
             <p className="text-sm text-slate-300">
-              Quanto você gasta por mês com o essencial? Usamos isso no início e como piso: se o histórico mostrar gastos menores, vale a sua estimativa.
+              Quanto você gasta por mês com o essencial? Um valor aproximado basta; se não gasta nada com algum item, informe 0.
+            </p>
+            <p className="rounded-xl border border-emerald-400/20 bg-emerald-400/[0.05] p-3 text-xs leading-relaxed text-slate-300">
+              Sem esses valores não dá para calcular seu Saldo Livre com segurança: mostraríamos mais do que você pode guardar.
+              Pode pular e informar depois, no Início. Usamos a estimativa no começo e como piso: se o histórico mostrar
+              gastos menores, vale a sua estimativa.
             </p>
             <MoneyField label="Mercado" value={groceries} onChange={setGroceries} error={errors.groceries} autoFocus />
             <MoneyField label="Refeições fora / delivery" value={meals} onChange={setMeals} error={errors.meals} />

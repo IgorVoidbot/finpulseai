@@ -72,6 +72,44 @@ class CashflowIT extends AbstractIntegrationTest {
         assertThat((String) JsonPath.read(body, "$.warnings[0].code")).isEqualTo("SHORT_HISTORY");
     }
 
+    /**
+     * PRD §12.2, teste (a) e (f), na API: com uma categoria essencial sem histórico nem estimativa, o Saldo Livre é
+     * indeterminado (null, nunca zero nem o saldo inteiro) e o motivo identifica a categoria. Informada a estimativa
+     * que falta, o valor volta a ser calculado. Antecipado da S7-10 em 10/12/2026 (critério I3; R-36).
+     */
+    @Test
+    void unknownEssentialIsIndeterminateUntilItsEstimateIsSaved() throws Exception {
+        String bearer = registerUser();
+        mvc.perform(put("/api/v1/profile").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("{'netSalary':'4500.00','payday':5,'estimateGroceriesMonthly':'900.00',"
+                                + "'estimateMealsMonthly':'0','estimateHealthMonthly':'0'}")))
+                .andExpect(status().isOk());
+        createAccount(bearer, json("{'name':'Corrente','type':'CHECKING','balance':'5000.00'}"));
+
+        String body = safeBalanceJson(bearer);
+        assertThat((String) JsonPath.read(body, "$.status")).isEqualTo("INDETERMINATE");
+        assertThat((Object) JsonPath.read(body, "$.safeToInvest")).isNull();
+        assertThat((Object) JsonPath.read(body, "$.essentialTotal")).isNull();
+        assertThat((Object) JsonPath.read(body, "$.safetyMargin")).isNull();
+        assertThat((Object) JsonPath.read(body, "$.totalCommitments")).isNull();
+        assertThat((String) JsonPath.read(body, "$.availableBalance")).isEqualTo("5000.00");
+        assertThat((Integer) JsonPath.read(body, "$.reasons.length()")).isEqualTo(1);
+        assertThat((String) JsonPath.read(body, "$.reasons[0].code")).isEqualTo("ESSENTIAL_WITHOUT_DATA");
+        assertThat((String) JsonPath.read(body, "$.reasons[0].category")).isEqualTo("TRANSPORT");
+        java.util.List<java.util.Map<String, Object>> transport =
+                JsonPath.read(body, "$.essentials[?(@.category == 'TRANSPORT')]");
+        assertThat(transport).singleElement().satisfies(item -> {
+            assertThat(item).containsEntry("basis", "NO_DATA").containsEntry("projected", null);
+        });
+
+        completeProfile(bearer);
+        String after = safeBalanceJson(bearer);
+        assertThat((String) JsonPath.read(after, "$.status")).isEqualTo("COMPUTED");
+        assertThat((Integer) JsonPath.read(after, "$.reasons.length()")).isZero();
+        assertThat(new BigDecimal((String) JsonPath.read(after, "$.safeToInvest")).signum()).isPositive();
+    }
+
     @Test
     void cacheIsInvalidatedOnWrites() throws Exception {
         String bearer = registerUser();

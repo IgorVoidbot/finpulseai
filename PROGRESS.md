@@ -4,6 +4,36 @@
 
 ## Estado atual
 
+- **Saldo Livre indeterminado sem os gastos essenciais (critério I3 do PRD §12.2, parte da S7-10 antecipada), pedido do fundador em 10/12/2026 ("Sim pode fazer"). GO técnico; commit na `develop`. R-36 continua `Aberto` (I3 é só um dos critérios).**
+  - **Problema (visto na stack local com um usuário novo):** quem pulava as estimativas no onboarding via "Saldo Livre R$ 1.950,00" de R$ 2.000, porque os essenciais contavam zero; via também 5 avisos empilhados, um plano que aplicava R$ 1.950 e um simulador com "R$ 1.950 por mês". Era o M-15/R-36.
+  - **Correção:**
+    - motor: `status` (`COMPUTED`/`INDETERMINATE`) e `reasons` (`ESSENTIAL_WITHOUT_DATA` + categoria). No indeterminado, `safeToInvest`, V, B, `safetyMarginBasis` e o total saem nulos, assim como os itens `NO_DATA`; S, F e C continuam com valor. O aviso de déficit sai só quando é certo: F + C + max(piso, p × (F + C)) > S;
+    - `GET /plan/today`: no indeterminado, sem plano, aporte simulado, projeção, mercado nem explicação, e sem consultar cotações ou indicadores;
+    - painel: nenhum valor de Saldo Livre; "Falta pouco: ainda não dá para calcular com segurança" com o formulário das categorias que faltam (relê o perfil antes do PUT e anuncia o envio por `aria-live`); sem os avisos redundantes (`MISSING_ESTIMATE` e `SHORT_HISTORY`); "O que já sabemos" com os componentes conhecidos; espaço reservado no lugar do plano (sem "Já investi"); simulador num valor genérico (R$ 100,00);
+    - onboarding: o passo 3 explica a consequência de pular as estimativas.
+  - **Testes vistos falhando antes da correção:**
+    - motor: `unknownEssentialMakesTheResultIndeterminate`, `everyUnknownCategoryHasItsOwnReason`, `indeterminateStillWarnsWhenKnownCommitmentsAlreadyExceedTheBalance` e o vermelho deliberado `m15UnknownEssentialsRequireIndeterminateAmount` (habilitado);
+    - API: `CashflowIT.unknownEssentialIsIndeterminateUntilItsEstimateIsSaved`, `PlanIT.indeterminateSafeBalanceHasNoPlanAllocationOrProjection` e `PlanIT.computedSafeBalanceKeepsThePlanAndReportsItsStatus`;
+    - frontend: 3 testes do `SafeBalanceCard` e 2 do `DashboardPage` (incluindo o teste f, salvar pelo painel e recalcular), mais o da atualização perdida achada na revisão (enviava 900,00 em vez de 1.500,00).
+  - **Proteções que já passavam:** zero calculado continua `"0.00"` e `COMPUTED`; estimativa zero informada continua calculável.
+  - **Expectativas alteradas, com justificativa no próprio teste:**
+    - `zeroBalanceWithoutAnyDataIsSafeZero` → `...IsIndeterminateWithMinimumDeficit`;
+    - `firstMonthUsesEstimatesWithCentRounding` (totais → nulos), com o par novo `firstMonthWithEveryEstimateRoundsOnlyTheTotal`, que mantém a conta da D-07 (996,67 / 99,67 / 3.903,66);
+    - invariante `assertConsistent` com o ramo indeterminado;
+    - caracterização antiga do M-15 removida;
+    - preparo `AbstractIntegrityIT.completeProfile` com as 3 categorias restantes em 0: mesmos números e mantém os controles "Saldo Livre determinado" do M-01b/M-03b/M-04b.
+  - **Revisão:** subagente `reviewer` (mesmo modelo, independente só de contexto), 2 rodadas.
+    - 1ª: APROVADO COM RESSALVAS. Importante: o formulário montava o PUT com o perfil do cache (30 s) e podia devolver uma estimativa velha, aumentando o Saldo Livre. Menores: `PlanIT` sem `$.market` e sem verificar que cotações e indicadores não são chamados; Javadoc duplicado; `return` silencioso com perfil incompleto; envio parcial sem anúncio; documentação.
+    - 2ª: APROVADO, com todos os pontos tratados. Os 2 menores opcionais da confirmação (erro de rede cru em inglês; largura do Javadoc) também foram aplicados.
+  - **Backlog registrado (TASKS, S7-10):** I1, I2, I4 a I6, L1 a L6, campo `confidence`, 409 de `POST /contributions` com `INSUFFICIENT`, D-04, testes (b), (d) e (e); `ProfileSettings` também grava com o perfil do cache.
+  - **Evidência:** 10/12/2026, America/Sao_Paulo, Linux x86_64, JDK 25.0.5.1, Node 22.22.1, Docker 29.9.2. SHA `858e7f7` com esta mudança não commitada.
+    - Base antes da mudança (02:16–02:18): backend 424 unidade (8 desabilitados) + 109 integração (14 desabilitados), 0 falha; frontend 126 testes, lint e build ok.
+    - `cd backend && ./mvnw verify` (02:34–02:36): 429 unidade (7 desabilitados) + 112 integração (14 desabilitados), 0 falha, 0 erro. Depois disso, no backend, só mudou a quebra de linha de um Javadoc de teste (`BalanceReferenceIT` reexecutado, verde).
+    - `cd frontend && npm test && npm run lint && npm run build` (02:37, depois do último ajuste): 132 testes em 18 arquivos, lint sem aviso, build ok.
+    - Relatórios em `backend/target/surefire-reports` e `failsafe-reports` (não versionados). Contei só os desta execução: o diretório tem XMLs antigos, de execuções isoladas dos vermelhos.
+    - Conferência visual: stack local reconstruída (porta 8090) e print do Início com um usuário novo sem estimativas.
+    - Limitações: sem CI; Testcontainers local; sem reteste manual do envio pelo formulário no navegador (coberto por testes de componente).
+
 - **Achado 8 da revisão do Codex: resumo de Transações com as contas indisponíveis, pedido do fundador em 09/12/2026 ("Pode seguir"). GO técnico; commit na `develop`. Só frontend.**
   - **Defeito:** `hasCard = Boolean(accounts.data?.some(...))` tratava "contas não carregadas ou com erro" como "sem cartão", e o pagamento de fatura voltava a contar como entrada e saída.
   - **Correção:**
@@ -679,3 +709,4 @@
 | 2026-12-09 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas | Achado 6 do Codex (S7-01): vermelhos do M-08, M-10 e M-12 sem aceitar correção errada | APROVADO COM RESSALVAS → APROVADO; suíte 421 + 108 verde |
 | 2026-12-09 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas; decisão do fundador (D-07) | Achado 7 do Codex (R-37): projeção dos essenciais arredondada só no total | APROVADO COM RESSALVAS → APROVADO; suíte 424 + 109 e frontend 121 verdes; R-37 Fechado |
 | 2026-12-09 | Claude Code; revisor subagente `reviewer` (mesmo modelo) | Achado 8 do Codex: resumo de Transações indeterminado sem a lista de contas | APROVADO (menores aplicados); frontend 126 verdes; backend inalterado |
+| 2026-12-10 | Claude Code; revisor subagente `reviewer` (mesmo modelo), 2 rodadas; pedido do fundador | S7-10 parcial (I3): Saldo Livre indeterminado sem os gastos essenciais; painel pede as estimativas | APROVADO COM RESSALVAS → APROVADO; suíte 429 + 112 e frontend 132 verdes; R-36 segue Aberto |

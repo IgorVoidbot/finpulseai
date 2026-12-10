@@ -99,11 +99,14 @@ public class PlanService {
     public PlanResponse today(UUID userId, BigDecimal requestedMonthly) {
         Computed c = readOnlyTx.execute(status -> compute(userId, requestedMonthly));
         PlanResponse r = c.response();
+        if (c.explainable() == null) {
+            return r;
+        }
         return new PlanResponse(r.today(), r.safeBalance(), r.plan(), r.simulatedMonthlyContribution(),
                 r.projection(), r.market(), explanations.explain(userId, c.explainable()), r.disclaimer());
     }
 
-    /** Plano sem a explicação + o snapshot anônimo que a gera. */
+    /** Plano sem a explicação + o snapshot anônimo que a gera ({@code null} quando não há plano). */
     private record Computed(PlanResponse response, ExplainablePlan explainable) {
     }
 
@@ -111,6 +114,12 @@ public class PlanService {
         SafeBalanceBreakdown balance = cashflow.safeBalance(userId);
         FinancialProfile profile = profiles.findById(userId)
                 .orElseThrow(() -> new NotFoundException("Perfil não encontrado."));
+        if (balance.status() == SafeBalanceBreakdown.Status.INDETERMINATE) {
+            // PRD §12.2 (INSUFFICIENT): sem plano, alocação, projeção nem explicação; nem cotações nem indicadores
+            // são consultados. Só o estado e os motivos.
+            return new Computed(new PlanResponse(balance.today(), SafeBalanceSummary.of(balance), null, null, null,
+                    null, null, PlanDtos.DISCLAIMER), null);
+        }
 
         BigDecimal reserveBalance = accounts.findAllByUserIdOrderByCreatedAtAsc(userId).stream()
                 .filter(a -> a.getType() == AccountType.RESERVE).map(Account::getBalance)
@@ -178,8 +187,7 @@ public class PlanService {
         ExplainablePlan explainable = toExplainable(view, balance, profile);
 
         return new Computed(new PlanResponse(balance.today(),
-                new SafeBalanceSummary(balance.safeToInvest(), balance.nextPayday(), balance.daysRemaining(),
-                        balance.warnings()),
+                SafeBalanceSummary.of(balance),
                 view, monthly, projection, new MarketInfo(ind, stale, unavailable, marketWarning),
                 null, PlanDtos.DISCLAIMER), explainable);
     }
